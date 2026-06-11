@@ -18,7 +18,7 @@ const EMPTY_FORM = {
   phNo: "",
   gender: "Male",
   age: "",
-  dailyWage: "",
+  dailyWages: "",
   aadhaarNo: "",
   project: "",
   image: null
@@ -42,16 +42,15 @@ export default function WorkersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
   async function loadData() {
     setLoading(true);
-
     try {
       const [workersResponse, projectsResponse] = await Promise.all([
         adminApi.getWorkers().catch(() => []),
         adminApi.getProjects().catch(() => [])
       ]);
-
       setWorkersList(Array.isArray(workersResponse) ? workersResponse : []);
       setProjectsList(Array.isArray(projectsResponse) ? projectsResponse : []);
     } finally {
@@ -91,58 +90,74 @@ export default function WorkersPage() {
       phNo: worker.phNo || worker.phone || "",
       gender: worker.gender || "Male",
       age: String(worker.age || ""),
-      dailyWage: String(worker.dailyWage || worker.dailyWages || ""),
+      dailyWages: String(worker.dailyWages || worker.dailyWage || ""),
       aadhaarNo: worker.aadhaarNo || "",
       project: worker.project?._id || worker.project?.id || worker.project || "",
       image: null
     });
     resetMessages();
+    // Smooth scroll down to the workspace edit area
+    setTimeout(() => {
+      document.getElementById("worker-workspace")?.scrollIntoView({ behavior: "smooth" });
+    }, 100);
   }
 
-  async function handleSubmit(event) {
+  async function handleCreateWorker(event) {
     event.preventDefault();
     setSubmitting(true);
     resetMessages();
 
+    const payload = new FormData();
+    payload.append("fname", form.fname);
+    payload.append("lname", form.lname);
+    payload.append("phNo", form.phNo);
+    payload.append("gender", form.gender);
+    payload.append("age", form.age);
+    payload.append("dailyWages", form.dailyWages);
+    payload.append("aadhaarNo", form.aadhaarNo);
+
+    if (form.project) {
+      payload.append("project", form.project);
+    }
+
+    if (form.image) {
+      payload.append("image", form.image);
+    }
+
     try {
-      if (selectedWorkerId) {
-        await adminApi.updateWorker(selectedWorkerId, {
-          fname: form.fname,
-          lname: form.lname,
-          phNo: form.phNo,
-          gender: form.gender,
-          age: Number(form.age),
-          dailyWage: Number(form.dailyWage),
-          aadhaarNo: form.aadhaarNo,
-          project: form.project || undefined
-        });
-        setSuccessMessage("Worker updated successfully.");
-      } else {
-        const payload = new FormData();
-        payload.append("fname", form.fname);
-        payload.append("lname", form.lname);
-        payload.append("phNo", form.phNo);
-        payload.append("gender", form.gender);
-        payload.append("age", form.age);
-        payload.append("dailyWage", form.dailyWage);
-        payload.append("aadhaarNo", form.aadhaarNo);
-
-        if (form.project) {
-          payload.append("project", form.project);
-        }
-
-        if (form.image) {
-          payload.append("image", form.image);
-        }
-
-        await adminApi.createWorker(payload);
-        setSuccessMessage("Worker created successfully.");
-        setForm(EMPTY_FORM);
-      }
-
+      await adminApi.createWorker(payload);
+      setSuccessMessage("Worker created successfully.");
+      setForm(EMPTY_FORM);
+      setShowCreateModal(false);
       await loadData();
     } catch (error) {
-      setErrorMessage(error.message || "Failed to save worker.");
+      setErrorMessage(error.message || "Failed to create worker.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUpdateProfile(event) {
+    event.preventDefault();
+    if (!selectedWorkerId) return;
+    setSubmitting(true);
+    resetMessages();
+
+    try {
+      await adminApi.updateWorker(selectedWorkerId, {
+        fname: form.fname,
+        lname: form.lname,
+        phNo: form.phNo,
+        gender: form.gender,
+        age: Number(form.age),
+        dailyWages: Number(form.dailyWages),
+        aadhaarNo: form.aadhaarNo,
+        project: form.project || undefined
+      });
+      setSuccessMessage("Worker updated successfully.");
+      await loadData();
+    } catch (error) {
+      setErrorMessage(error.message || "Failed to update worker.");
     } finally {
       setSubmitting(false);
     }
@@ -195,7 +210,7 @@ export default function WorkersPage() {
     event.preventDefault();
 
     if (!selectedWorkerId || !targetProjectId) {
-      setErrorMessage("Select a worker and target project before updating assignment.");
+      setErrorMessage("Select a target project before updating assignment.");
       return;
     }
 
@@ -214,6 +229,8 @@ export default function WorkersPage() {
       }
 
       setTargetProjectId("");
+      // Update form state project to reflect the change
+      setForm(prev => ({ ...prev, project: targetProjectId }));
       await loadData();
     } catch (error) {
       setErrorMessage(error.message || "Failed to update assignment.");
@@ -222,59 +239,9 @@ export default function WorkersPage() {
     }
   }
 
-  const workerColumns = [
-    {
-      key: "name",
-      label: "Worker",
-      render: (row) => (
-        <div className="stack-xs" onClick={() => selectWorker(row)} style={{ cursor: "pointer" }}>
-          <strong>{getWorkerName(row)}</strong>
-          <span className="table-copy">{row.phNo || row.phone}</span>
-        </div>
-      )
-    },
-    {
-      key: "project",
-      label: "Project",
-      render: (row) => {
-        const projectId = row.project?._id || row.project?.id || row.project;
-        const project = projectsList.find((item) => (item._id || item.id) === projectId);
-        return project?.name || row.project?.name || "Unassigned";
-      }
-    },
-    {
-      key: "dailyWage",
-      label: "Daily wage",
-      render: (row) => formatCurrency(row.dailyWage || row.dailyWages || 0)
-    },
-    {
-      key: "status",
-      label: "Status",
-      render: (row) => (
-        <Badge variant={getStatusTone(row.status || row.attendance || "Active")}>
-          {row.status || row.attendance || "Active"}
-        </Badge>
-      )
-    },
-    {
-      key: "actions",
-      label: "Action",
-      render: (row) => (
-        <div className="button-row">
-          <Button variant="secondary" size="sm" onClick={() => handleDelink(getWorkerId(row))}>
-            Delink face
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => handleDelete(getWorkerId(row))}>
-            Delete
-          </Button>
-        </div>
-      )
-    }
-  ];
-
   const averageWage = workersList.length
     ? Math.round(
-        workersList.reduce((sum, worker) => sum + (worker.dailyWage || worker.dailyWages || 0), 0) /
+        workersList.reduce((sum, worker) => sum + (worker.dailyWages || worker.dailyWage || 0), 0) /
           workersList.length
       )
     : 0;
@@ -286,23 +253,77 @@ export default function WorkersPage() {
 
   const currentProjectName = projectsList.find((project) => (project._id || project.id) === form.project)?.name;
 
+  const workerColumns = [
+    {
+      key: "name",
+      label: "Worker",
+      render: (row) => (
+        <div className="stack-xs">
+          <strong>{getWorkerName(row)}</strong>
+          <span className="table-copy">{row.phNo || row.phone || "-"}</span>
+        </div>
+      )
+    },
+    {
+      key: "details",
+      label: "Details",
+      render: (row) => `${row.gender || "Male"}, ${row.age || "-"} yrs`
+    },
+    {
+      key: "project",
+      label: "Project Assignment",
+      render: (row) => {
+        const projectId = row.project?._id || row.project?.id || row.project;
+        const project = projectsList.find((item) => (item._id || item.id) === projectId);
+        return project ? (
+          <span style={{ fontWeight: 600 }}>{project.name}</span>
+        ) : (
+          <Badge variant="neutral">Unassigned</Badge>
+        );
+      }
+    },
+    {
+      key: "dailyWage",
+      label: "Daily wage",
+      render: (row) => formatCurrency(row.dailyWages || row.dailyWage || 0)
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (row) => (
+        <div className="button-row">
+          <Button variant="secondary" size="sm" onClick={() => selectWorker(row)}>
+            Update
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => handleDelink(getWorkerId(row))} style={{ color: "var(--text-soft)" }}>
+            Delink face
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => handleDelete(getWorkerId(row))} style={{ color: "#ef4444" }}>
+            Delete
+          </Button>
+        </div>
+      )
+    }
+  ];
+
   return (
     <div className="stack-lg">
       <SectionHeading
         eyebrow="Worker registry"
-        title="Onboarding, assignment, and transfer control"
-        description="Worker management is now trimmed back to live roster actions instead of mock transfer scaffolding."
-        action={<Button onClick={resetForm}>Create worker</Button>}
+        title="Workforce registry & movement control"
+        description="Onboard, assign, edit profile fields, and transfer workers across active organization sites."
+        action={<Button onClick={() => { resetForm(); setShowCreateModal(true); }}>Onboard worker</Button>}
       />
 
       {(successMessage || errorMessage) && (
         <div
           style={{
-            padding: "14px 18px",
-            borderRadius: "14px",
-            border: successMessage ? "1px solid #505050" : "1px solid #848484",
+            padding: "13px 18px",
+            borderRadius: "12px",
+            border: successMessage ? "1px solid #404040" : "1px solid #7a7a7a",
             backgroundColor: "rgba(255, 255, 255, 0.03)",
-            color: "#f3f3f3"
+            color: "#f3f3f3",
+            fontSize: "0.9rem"
           }}
         >
           {successMessage || errorMessage}
@@ -333,146 +354,234 @@ export default function WorkersPage() {
         />
       </div>
 
-      <div className="split-grid">
-        <Surface title="Worker roster" subtitle="Select a worker to edit details or change project assignment.">
-          {loading ? (
-            <p className="table-copy">Loading workers...</p>
-          ) : (
-            <DataTable columns={workerColumns} rows={workersList} emptyMessage="No workers found." />
-          )}
-        </Surface>
+      {/* Roster is now full width */}
+      <Surface title="Worker registry roster" subtitle="Click Update to edit profile details, delink faces, or route projects.">
+        {loading ? (
+          <p className="table-copy">Loading workers...</p>
+        ) : (
+          <DataTable columns={workerColumns} rows={workersList} emptyMessage="No workers found. Onboard one to get started." />
+        )}
+      </Surface>
 
-        <Surface title={selectedWorkerId ? "Update worker" : "Create worker"} subtitle="Direct worker onboarding with optional initial project mapping.">
-          <form onSubmit={handleSubmit} className="form-grid">
-            <Field label="First name" required>
-              <input className="input" value={form.fname} onChange={updateField("fname")} disabled={submitting} required />
-            </Field>
-            <Field label="Last name" required>
-              <input className="input" value={form.lname} onChange={updateField("lname")} disabled={submitting} required />
-            </Field>
-            <Field label="Phone" required>
-              <input className="input" value={form.phNo} onChange={updateField("phNo")} disabled={submitting} required />
-            </Field>
-            <Field label="Gender" required>
-              <select className="select" value={form.gender} onChange={updateField("gender")} disabled={submitting}>
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
-              </select>
-            </Field>
-            <Field label="Age" required>
-              <input className="input" type="number" value={form.age} onChange={updateField("age")} disabled={submitting} required />
-            </Field>
-            <Field label="Daily wage" required>
-              <input className="input" type="number" value={form.dailyWage} onChange={updateField("dailyWage")} disabled={submitting} required />
-            </Field>
-            <Field label="Aadhaar number" required>
-              <input className="input" value={form.aadhaarNo} onChange={updateField("aadhaarNo")} disabled={submitting} required />
-            </Field>
-            <Field label="Project assignment">
-              <select className="select" value={form.project} onChange={updateField("project")} disabled={submitting}>
-                <option value="">Unassigned</option>
-                {projectsList.map((project) => (
-                  <option key={project._id || project.id} value={project._id || project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {!selectedWorkerId ? (
-              <Field label="Profile image" required>
+      {/* Selected worker control desk workspace (only shows when a worker is selected) */}
+      {selectedWorker && (
+        <div id="worker-workspace" className="stack-lg" style={{ borderTop: "1px solid rgba(255, 255, 255, 0.08)", paddingTop: "32px", marginTop: "16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <p style={{ fontSize: "0.72rem", color: "var(--text-soft)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "4px" }}>
+                Active workspace
+              </p>
+              <h2 style={{ fontSize: "1.4rem", fontWeight: 700, color: "var(--text)" }}>
+                Worker desk: {getWorkerName(selectedWorker)}
+              </h2>
+            </div>
+            <Button variant="secondary" onClick={resetForm}>
+              Close workspace
+            </Button>
+          </div>
+
+          <div className="split-grid">
+            {/* Update form */}
+            <Surface title="Update worker profile" subtitle="Edit profile and wage rates. Changes will be saved via admin API.">
+              <form onSubmit={handleUpdateProfile} className="form-grid">
+                <Field label="First name" required>
+                  <input className="input" value={form.fname} onChange={updateField("fname")} disabled={submitting} required />
+                </Field>
+                <Field label="Last name" required>
+                  <input className="input" value={form.lname} onChange={updateField("lname")} disabled={submitting} required />
+                </Field>
+                <Field label="Phone" required>
+                  <input className="input" value={form.phNo} onChange={updateField("phNo")} disabled={submitting} required />
+                </Field>
+                <Field label="Gender" required>
+                  <select className="select" value={form.gender} onChange={updateField("gender")} disabled={submitting}>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </Field>
+                <Field label="Age" required>
+                  <input className="input" type="number" value={form.age} onChange={updateField("age")} disabled={submitting} required />
+                </Field>
+                <Field label="Daily wage (₹)" required>
+                  <input className="input" type="number" value={form.dailyWages} onChange={updateField("dailyWages")} disabled={submitting} required />
+                </Field>
+                <Field label="Aadhaar number" required>
+                  <input className="input" value={form.aadhaarNo} onChange={updateField("aadhaarNo")} disabled={submitting} required />
+                </Field>
+                <div className="button-row field--full" style={{ paddingTop: "8px" }}>
+                  <Button type="submit" disabled={submitting}>
+                    {submitting ? "Saving..." : "Save profile changes"}
+                  </Button>
+                </div>
+              </form>
+            </Surface>
+
+            {/* Routing & Summary */}
+            <div className="stack-lg">
+              <Surface title="Project routing desk" subtitle="Assign a worker to a project or move them between projects.">
+                <form onSubmit={handleAssignOrTransfer} className="form-grid">
+                  <Field label="Current project">
+                    <input
+                      className="input"
+                      readOnly
+                      value={currentProjectName || selectedWorker?.project?.name || "Unassigned"}
+                      style={{ backgroundColor: "rgba(255, 255, 255, 0.01)" }}
+                    />
+                  </Field>
+                  <Field label="Target project" required>
+                    <select
+                      className="select"
+                      value={targetProjectId}
+                      onChange={(event) => setTargetProjectId(event.target.value)}
+                      disabled={submitting}
+                      required
+                    >
+                      <option value="">Select target project</option>
+                      {projectsList
+                        .filter((p) => (p._id || p.id) !== form.project)
+                        .map((project) => (
+                          <option key={project._id || project.id} value={project._id || project.id}>
+                            {project.name}
+                          </option>
+                        ))}
+                    </select>
+                  </Field>
+                  <div className="button-row field--full" style={{ paddingTop: "8px" }}>
+                    <Button type="submit" disabled={submitting}>
+                      {form.project ? "Transfer worker" : "Assign worker"}
+                    </Button>
+                  </div>
+                </form>
+              </Surface>
+
+              <Surface title="Quick summary & metadata" subtitle="Identity and verification details.">
+                <div className="summary-list">
+                  <div className="summary-row">
+                    <div className="stack-xs">
+                      <strong>Daily wage rate</strong>
+                      <span className="table-copy">
+                        {formatCurrency(selectedWorker.dailyWages || selectedWorker.dailyWage || 0)} per shift
+                      </span>
+                    </div>
+                    <Badge variant="warning">Rate</Badge>
+                  </div>
+                  <div className="summary-row">
+                    <div className="stack-xs">
+                      <strong>Aadhaar card</strong>
+                      <span className="table-copy">{selectedWorker.aadhaarNo || "-"}</span>
+                    </div>
+                    <Badge variant="neutral">ID</Badge>
+                  </div>
+                  <div className="summary-row">
+                    <div className="stack-xs">
+                      <strong>Face registration</strong>
+                      <span className="table-copy">
+                        {selectedWorker.profileImgurl || selectedWorker.image || selectedWorker.profileImg ? "Linked template available" : "No face template"}
+                      </span>
+                    </div>
+                    <Badge variant={selectedWorker.profileImgurl || selectedWorker.image || selectedWorker.profileImg ? "success" : "neutral"}>
+                      {selectedWorker.profileImgurl || selectedWorker.image || selectedWorker.profileImg ? "Active" : "None"}
+                    </Badge>
+                  </div>
+                </div>
+              </Surface>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Onboard worker modal */}
+      {showCreateModal && (
+        <div
+          style={{
+            position: "fixed", inset: 0, zIndex: 1100,
+            background: "rgba(0,0,0,0.65)", backdropFilter: "blur(6px)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            padding: "24px",
+          }}
+          onClick={(e) => { if (e.target === e.currentTarget) setShowCreateModal(false); }}
+        >
+          <div style={{
+            background: "var(--surface)", border: "1px solid rgba(255,255,255,0.1)",
+            borderRadius: "20px", padding: "32px", width: "100%", maxWidth: "600px",
+            maxHeight: "90vh", overflowY: "auto",
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px" }}>
+              <div>
+                <p style={{ fontSize: "0.72rem", color: "var(--text-soft)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "4px" }}>
+                  Workforce registry
+                </p>
+                <h2 style={{ fontSize: "1.25rem", fontWeight: 700, color: "var(--text)", margin: 0 }}>
+                  Onboard new worker
+                </h2>
+              </div>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                style={{ background: "none", border: "none", color: "var(--text-soft)", cursor: "pointer", fontSize: "1.4rem", lineHeight: 1 }}
+              >
+                ×
+              </button>
+            </div>
+
+            {errorMessage && (
+              <div style={{ padding: "10px 14px", borderRadius: "10px", border: "1px solid #7a7a7a", background: "rgba(255,255,255,0.03)", color: "#f3f3f3", fontSize: "0.88rem", marginBottom: "16px" }}>
+                {errorMessage}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateWorker} className="form-grid">
+              <Field label="First name" required>
+                <input className="input" value={form.fname} onChange={updateField("fname")} disabled={submitting} required />
+              </Field>
+              <Field label="Last name" required>
+                <input className="input" value={form.lname} onChange={updateField("lname")} disabled={submitting} required />
+              </Field>
+              <Field label="Phone" required>
+                <input className="input" value={form.phNo} onChange={updateField("phNo")} disabled={submitting} required />
+              </Field>
+              <Field label="Gender" required>
+                <select className="select" value={form.gender} onChange={updateField("gender")} disabled={submitting}>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </Field>
+              <Field label="Age" required>
+                <input className="input" type="number" value={form.age} onChange={updateField("age")} disabled={submitting} required />
+              </Field>
+              <Field label="Daily wage (₹)" required>
+                <input className="input" type="number" value={form.dailyWages} onChange={updateField("dailyWages")} disabled={submitting} required />
+              </Field>
+              <Field label="Aadhaar number" required>
+                <input className="input" value={form.aadhaarNo} onChange={updateField("aadhaarNo")} disabled={submitting} required />
+              </Field>
+              <Field label="Initial project assignment">
+                <select className="select" value={form.project} onChange={updateField("project")} disabled={submitting}>
+                  <option value="">Unassigned</option>
+                  {projectsList.map((project) => (
+                    <option key={project._id || project.id} value={project._id || project.id}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Profile photo" className="field--full" required>
                 <input className="input" type="file" accept="image/*" onChange={updateField("image")} disabled={submitting} required />
               </Field>
-            ) : null}
 
-            <div className="button-row field--full">
-              <Button type="submit" disabled={submitting}>
-                {submitting ? "Saving..." : selectedWorkerId ? "Save changes" : "Create worker"}
-              </Button>
-              {selectedWorkerId ? (
-                <Button variant="secondary" type="button" onClick={resetForm} disabled={submitting}>
-                  Cancel edit
+              <div className="button-row field--full" style={{ paddingTop: "12px" }}>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? "Onboarding…" : "Onboard worker"}
                 </Button>
-              ) : null}
-            </div>
-          </form>
-        </Surface>
-      </div>
-
-      <div className="split-grid">
-        <Surface title="Project routing desk" subtitle="Assign a worker to a project or move them between projects.">
-          <form onSubmit={handleAssignOrTransfer} className="form-grid">
-            <Field label="Selected worker">
-              <input
-                className="input"
-                readOnly
-                value={selectedWorker ? getWorkerName(selectedWorker) : "Select a worker from the roster"}
-                style={{ backgroundColor: "rgba(255, 255, 255, 0.01)" }}
-              />
-            </Field>
-            <Field label="Current project">
-              <input
-                className="input"
-                readOnly
-                value={currentProjectName || selectedWorker?.project?.name || "Unassigned"}
-                style={{ backgroundColor: "rgba(255, 255, 255, 0.01)" }}
-              />
-            </Field>
-            <Field label="Target project" required>
-              <select
-                className="select"
-                value={targetProjectId}
-                onChange={(event) => setTargetProjectId(event.target.value)}
-                disabled={submitting}
-              >
-                <option value="">Select target project</option>
-                {projectsList.map((project) => (
-                  <option key={project._id || project.id} value={project._id || project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <div className="button-row field--full">
-              <Button type="submit" variant="secondary" disabled={submitting}>
-                {form.project ? "Transfer worker" : "Assign worker"}
-              </Button>
-            </div>
-          </form>
-        </Surface>
-
-        <Surface title="Selected worker summary" subtitle="Quick profile snapshot for the current worker selection.">
-          {selectedWorker ? (
-            <div className="summary-list">
-              <div className="summary-row">
-                <div className="stack-xs">
-                  <strong>Daily wage</strong>
-                  <span className="table-copy">
-                    {formatCurrency(selectedWorker.dailyWage || selectedWorker.dailyWages || 0)}
-                  </span>
-                </div>
-                <Badge variant="warning">Wage</Badge>
+                <Button type="button" variant="secondary" onClick={() => setShowCreateModal(false)} disabled={submitting}>
+                  Cancel
+                </Button>
               </div>
-              <div className="summary-row">
-                <div className="stack-xs">
-                  <strong>Project status</strong>
-                  <span className="table-copy">{currentProjectName || "Currently unassigned"}</span>
-                </div>
-                <Badge variant="success">{currentProjectName ? "Assigned" : "Open"}</Badge>
-              </div>
-              <div className="summary-row">
-                <div className="stack-xs">
-                  <strong>Aadhaar</strong>
-                  <span className="table-copy">{selectedWorker.aadhaarNo || "-"}</span>
-                </div>
-                <Badge variant="neutral">ID</Badge>
-              </div>
-            </div>
-          ) : (
-            <p className="table-copy">Select a worker to review their current assignment and wage details.</p>
-          )}
-        </Surface>
-      </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

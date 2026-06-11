@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import SectionHeading from "@/components/ui/SectionHeading";
@@ -11,36 +12,36 @@ import { adminApi } from "@/lib/api";
 
 const SHIFTS = ["Morning", "Evening"];
 
-function splitIds(value) {
-  return value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
 export default function AttendancePage() {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+
+  // AI mark attendance form
   const [attendanceForm, setAttendanceForm] = useState({
     projectId: "",
     date: "",
     time: "Morning",
     groupPhoto: null
   });
+
+  // Remark form
   const [remarkForm, setRemarkForm] = useState({
     attendanceId: "",
     groupPhoto: null
   });
-  const [manualForm, setManualForm] = useState({
+
+  // Audit roster (attendance-status) state
+  const [auditQuery, setAuditQuery] = useState({
     projectId: "",
     date: "",
-    time: "Morning",
-    presentIds: "",
-    absentIds: ""
+    time: "Morning"
   });
+  const [auditRoster, setAuditRoster] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditOverrides, setAuditOverrides] = useState({}); // workerId -> bool override
 
   async function loadProjects() {
     setLoading(true);
@@ -73,12 +74,6 @@ export default function AttendancePage() {
     return (event) => {
       const value = event.target.type === "file" ? event.target.files?.[0] || null : event.target.value;
       setRemarkForm((current) => ({ ...current, [key]: value }));
-    };
-  }
-
-  function updateManualField(key) {
-    return (event) => {
-      setManualForm((current) => ({ ...current, [key]: event.target.value }));
     };
   }
 
@@ -136,47 +131,99 @@ export default function AttendancePage() {
     }
   }
 
-  async function handleManualAttendance(event) {
+  // --- Audit roster ---
+
+  async function handleLoadAuditRoster(event) {
     event.preventDefault();
+    if (!auditQuery.projectId || !auditQuery.date) {
+      setErrorMessage("Select a project and date to load the attendance roster.");
+      return;
+    }
+
+    setAuditLoading(true);
+    resetMessages();
+
+    try {
+      const response = await adminApi.getProjectAttendanceStatus(auditQuery.projectId, {
+        date: auditQuery.date,
+        time: auditQuery.time
+      });
+
+      // Normalize: expect array of { workerId, workerName, status (bool or string) }
+      const roster = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.results)
+          ? response.results
+          : Array.isArray(response?.data)
+            ? response.data
+            : [];
+
+      setAuditRoster(roster);
+
+      // Seed overrides from current status
+      const initialOverrides = {};
+      roster.forEach((entry) => {
+        const workerId = entry.workerId || entry._id || entry.id;
+        initialOverrides[workerId] = entry.status === true || entry.status === "Present";
+      });
+      setAuditOverrides(initialOverrides);
+    } catch (error) {
+      setErrorMessage(error.message || "Failed to load attendance roster.");
+      setAuditRoster([]);
+      setAuditOverrides({});
+    } finally {
+      setAuditLoading(false);
+    }
+  }
+
+  function toggleWorkerStatus(workerId) {
+    setAuditOverrides((prev) => ({ ...prev, [workerId]: !prev[workerId] }));
+  }
+
+  async function handleSubmitManualCorrection(event) {
+    event.preventDefault();
+
+    if (!auditQuery.projectId || !auditQuery.date || auditRoster.length === 0) {
+      setErrorMessage("Load the attendance roster first before submitting corrections.");
+      return;
+    }
+
     setSubmitting(true);
     resetMessages();
 
-    const presentIds = splitIds(manualForm.presentIds);
-    const absentIds = splitIds(manualForm.absentIds);
-    const results = [
-      ...presentIds.map((workerId) => ({ workerId, status: true })),
-      ...absentIds.map((workerId) => ({ workerId, status: false }))
-    ];
+    const results = auditRoster.map((entry) => {
+      const workerId = entry.workerId || entry._id || entry.id;
+      return { workerId, status: auditOverrides[workerId] ?? (entry.status === true || entry.status === "Present") };
+    });
 
     try {
       await adminApi.markManualAttendance({
-        projectId: manualForm.projectId,
-        date: manualForm.date,
-        time: manualForm.time,
+        projectId: auditQuery.projectId,
+        date: auditQuery.date,
+        time: auditQuery.time,
         results
       });
 
-      setSuccessMessage("Manual attendance submitted successfully.");
-      setManualForm({
-        projectId: "",
-        date: "",
-        time: "Morning",
-        presentIds: "",
-        absentIds: ""
-      });
+      setSuccessMessage("Manual attendance correction submitted successfully.");
+      setAuditRoster([]);
+      setAuditOverrides({});
+      setAuditQuery({ projectId: "", date: "", time: "Morning" });
     } catch (error) {
-      setErrorMessage(error.message || "Failed to submit manual attendance.");
+      setErrorMessage(error.message || "Failed to submit manual attendance correction.");
     } finally {
       setSubmitting(false);
     }
   }
+
+  const presentCount = Object.values(auditOverrides).filter(Boolean).length;
+  const absentCount = auditRoster.length - presentCount;
 
   return (
     <div className="stack-lg">
       <SectionHeading
         eyebrow="Verification desk"
         title="AI attendance and manual audit handling"
-        description="Attendance forms are now aligned to the backend fields: `time`, `groupPhoto`, and manual `results` arrays."
+        description="Upload group photos for AI attendance processing or load the daily roster to manually correct worker statuses."
         action={
           <Button variant="secondary" onClick={loadProjects} disabled={loading}>
             {loading ? "Loading..." : "Refresh"}
@@ -274,10 +321,20 @@ export default function AttendancePage() {
         </Surface>
       </div>
 
-      <Surface title="Manual attendance" subtitle="Build the `results` payload by entering present and absent worker IDs.">
-        <form className="form-grid" onSubmit={handleManualAttendance}>
+      {/* Audit roster + manual correction */}
+      <Surface
+        title="Attendance audit &amp; manual correction"
+        subtitle="Load the worker attendance roster for a project, date, and shift — then toggle statuses and submit corrections."
+      >
+        <form onSubmit={handleLoadAuditRoster} className="form-grid" style={{ marginBottom: "20px" }}>
           <Field label="Project" required>
-            <select className="select" value={manualForm.projectId} onChange={updateManualField("projectId")} disabled={submitting} required>
+            <select
+              className="select"
+              value={auditQuery.projectId}
+              onChange={(e) => setAuditQuery((q) => ({ ...q, projectId: e.target.value }))}
+              disabled={auditLoading}
+              required
+            >
               <option value="">Select project</option>
               {projects.map((project) => (
                 <option key={project._id || project.id} value={project._id || project.id}>
@@ -287,10 +344,22 @@ export default function AttendancePage() {
             </select>
           </Field>
           <Field label="Date" required>
-            <input className="input" type="date" value={manualForm.date} onChange={updateManualField("date")} disabled={submitting} required />
+            <input
+              className="input"
+              type="date"
+              value={auditQuery.date}
+              onChange={(e) => setAuditQuery((q) => ({ ...q, date: e.target.value }))}
+              disabled={auditLoading}
+              required
+            />
           </Field>
-          <Field label="Time" required>
-            <select className="select" value={manualForm.time} onChange={updateManualField("time")} disabled={submitting}>
+          <Field label="Shift" required>
+            <select
+              className="select"
+              value={auditQuery.time}
+              onChange={(e) => setAuditQuery((q) => ({ ...q, time: e.target.value }))}
+              disabled={auditLoading}
+            >
               {SHIFTS.map((shift) => (
                 <option key={shift} value={shift}>
                   {shift}
@@ -298,18 +367,125 @@ export default function AttendancePage() {
               ))}
             </select>
           </Field>
-          <Field label="Present worker IDs" className="field--full">
-            <textarea className="textarea" rows="3" value={manualForm.presentIds} onChange={updateManualField("presentIds")} disabled={submitting} placeholder="workerId1, workerId2" />
-          </Field>
-          <Field label="Absent worker IDs" className="field--full">
-            <textarea className="textarea" rows="3" value={manualForm.absentIds} onChange={updateManualField("absentIds")} disabled={submitting} placeholder="workerId3, workerId4" />
-          </Field>
-          <div className="button-row field--full">
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "Submitting..." : "Submit manual attendance"}
+          <div className="button-row field--full" style={{ alignSelf: "flex-end" }}>
+            <Button type="submit" variant="secondary" disabled={auditLoading}>
+              {auditLoading ? "Loading roster..." : "Load roster"}
             </Button>
           </div>
         </form>
+
+        {auditRoster.length > 0 && (
+          <form onSubmit={handleSubmitManualCorrection}>
+            <div
+              style={{
+                display: "flex",
+                gap: "12px",
+                marginBottom: "16px",
+                padding: "12px 16px",
+                borderRadius: "10px",
+                backgroundColor: "rgba(255,255,255,0.03)",
+                border: "1px solid rgba(255,255,255,0.08)"
+              }}
+            >
+              <span className="table-copy">
+                <strong style={{ color: "#f3f3f3" }}>{presentCount}</strong> present
+              </span>
+              <span className="table-copy">·</span>
+              <span className="table-copy">
+                <strong style={{ color: "#f3f3f3" }}>{absentCount}</strong> absent
+              </span>
+              <span className="table-copy">·</span>
+              <span className="table-copy">
+                <strong style={{ color: "#f3f3f3" }}>{auditRoster.length}</strong> total
+              </span>
+            </div>
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+                gap: "10px",
+                marginBottom: "20px"
+              }}
+            >
+              {auditRoster.map((entry) => {
+                const workerId = entry.workerId || entry._id || entry.id;
+                const workerName = entry.workerName || entry.name || workerId;
+                const isPresent = auditOverrides[workerId] ?? false;
+
+                return (
+                  <div
+                    key={workerId}
+                    onClick={() => toggleWorkerStatus(workerId)}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "12px",
+                      padding: "12px 14px",
+                      borderRadius: "10px",
+                      border: `1px solid ${isPresent ? "rgba(80, 200, 120, 0.3)" : "rgba(255, 255, 255, 0.08)"}`,
+                      backgroundColor: isPresent ? "rgba(80, 200, 120, 0.05)" : "rgba(255,255,255,0.02)",
+                      cursor: "pointer",
+                      transition: "all 0.15s ease"
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: "18px",
+                        height: "18px",
+                        borderRadius: "4px",
+                        border: `2px solid ${isPresent ? "#50c878" : "rgba(255,255,255,0.3)"}`,
+                        backgroundColor: isPresent ? "#50c878" : "transparent",
+                        flexShrink: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center"
+                      }}
+                    >
+                      {isPresent && (
+                        <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
+                          <path d="M1 4L3.5 6.5L9 1" stroke="#000" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
+                    </div>
+                    <div className="stack-xs" style={{ gap: "2px" }}>
+                      <strong style={{ fontSize: "13px" }}>{workerName}</strong>
+                      <span className="table-copy" style={{ fontSize: "11px" }}>{workerId}</span>
+                    </div>
+                    <Badge
+                      variant={isPresent ? "success" : "neutral"}
+                      style={{ marginLeft: "auto" }}
+                    >
+                      {isPresent ? "Present" : "Absent"}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="button-row">
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "Submitting..." : "Submit corrections"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setAuditRoster([]);
+                  setAuditOverrides({});
+                }}
+              >
+                Clear roster
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {auditRoster.length === 0 && !auditLoading && (
+          <p className="table-copy">
+            Select a project, date, and shift above — then click &quot;Load roster&quot; to view and correct worker attendance.
+          </p>
+        )}
       </Surface>
     </div>
   );

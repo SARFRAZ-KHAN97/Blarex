@@ -546,6 +546,7 @@ code {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: 16px;
+  align-items: start;
 }
 
 .card-grid {
@@ -634,7 +635,6 @@ code {
 .table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 560px;
 }
 
 .table th {

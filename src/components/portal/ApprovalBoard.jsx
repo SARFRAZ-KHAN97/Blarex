@@ -20,7 +20,37 @@ function getUrgencyTone(urgency = "") {
   return "neutral";
 }
 
-function ApprovalCard({ item, bucketKey, onApprove, onReject }) {
+function renderSafe(val, fallback = "") {
+  if (!val) return fallback;
+  if (typeof val === "object") {
+    return val.name || val.title || val.id || val._id || fallback;
+  }
+  return String(val);
+}
+
+function getRequesterName(val) {
+  if (!val) return "Supervisor";
+  if (typeof val === "object") {
+    if (val.name) return val.name;
+    const first = val.firstname || val.firstName || "";
+    const last = val.lastname || val.lastName || "";
+    const full = [first, last].filter(Boolean).join(" ");
+    if (full) return full;
+    if (val.email) return val.email;
+    return val.id || val._id || "Supervisor";
+  }
+  return String(val);
+}
+
+function getProjectName(val) {
+  if (!val) return "Site";
+  if (typeof val === "object") {
+    return val.name || val.title || val.id || val._id || "Site";
+  }
+  return String(val);
+}
+
+function ApprovalCard({ item, bucketKey, onApprove, onReject, onDelete }) {
   const [notes, setNotes] = useState("");
   const [wage, setWage] = useState(item.dailyWage || "");
   const [processing, setProcessing] = useState(false);
@@ -53,12 +83,14 @@ function ApprovalCard({ item, bucketKey, onApprove, onReject }) {
         <span className="quiet-code">{itemId}</span>
       </div>
       <div className="stack-xs">
-        <h3 className="approval-card__title">{item.title || item.description || item.type}</h3>
+        <h3 className="approval-card__title">
+          {renderSafe(item.title || item.description || item.type, "Approval Request")}
+        </h3>
         <p className="approval-card__copy">
-          Requested by <strong>{item.requester || item.supervisorName || "Supervisor"}</strong> for{" "}
-          <strong>{item.project || item.projectName || "Site"}</strong>.
+          Requested by <strong>{getRequesterName(item.requester || item.supervisorName)}</strong> for{" "}
+          <strong>{getProjectName(item.project || item.projectName)}</strong>.
         </p>
-        {item.notes && <p className="approval-card__copy">{item.notes}</p>}
+        {item.notes && <p className="approval-card__copy">{renderSafe(item.notes)}</p>}
         {item.amount ? (
           <p className="approval-card__copy">
             Requested amount: <strong>{formatCurrency(item.amount)}</strong>
@@ -102,12 +134,27 @@ function ApprovalCard({ item, bucketKey, onApprove, onReject }) {
         <Button variant="secondary" size="sm" onClick={handleReject} disabled={processing}>
           {processing ? "..." : "Reject"}
         </Button>
+        {bucketKey === "material" && onDelete && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={async () => {
+              setProcessing(true);
+              await onDelete(bucketKey, itemId);
+              setProcessing(false);
+            }}
+            disabled={processing}
+            style={{ color: "#ef4444" }}
+          >
+            {processing ? "..." : "Delete"}
+          </Button>
+        )}
       </div>
     </article>
   );
 }
 
-export default function ApprovalBoard({ buckets, onApprove, onReject }) {
+export default function ApprovalBoard({ buckets, onApprove, onReject, onDelete }) {
   const keys = Object.keys(buckets);
   const [activeKey, setActiveKey] = useState(keys[0] || "material");
   const activeItems = buckets[activeKey] || [];
@@ -141,6 +188,7 @@ export default function ApprovalBoard({ buckets, onApprove, onReject }) {
               bucketKey={activeKey}
               onApprove={onApprove}
               onReject={onReject}
+              onDelete={onDelete}
             />
           ))}
         </div>

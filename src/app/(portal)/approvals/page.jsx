@@ -100,6 +100,20 @@ export default function ApprovalsPage() {
     }
   }, []);
 
+  const handleDelete = useCallback(async (bucketKey, itemId) => {
+    if (bucketKey !== "material") return;
+    if (!confirm("Are you sure you want to delete this material request?")) return;
+    try {
+      await adminApi.deleteMaterialRequest(itemId);
+      setBuckets((prev) => ({
+        ...prev,
+        [bucketKey]: prev[bucketKey].filter((i) => (i._id || i.id) !== itemId)
+      }));
+    } catch (err) {
+      alert(`Deletion failed: ${err.message}`);
+    }
+  }, []);
+
   const totalPending = Object.values(buckets).reduce((s, arr) => s + arr.length, 0);
 
   return (
@@ -130,6 +144,7 @@ export default function ApprovalsPage() {
             buckets={buckets}
             onApprove={handleApprove}
             onReject={handleReject}
+            onDelete={handleDelete}
           />
         )}
       </Surface>

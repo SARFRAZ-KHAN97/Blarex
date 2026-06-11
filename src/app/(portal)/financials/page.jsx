@@ -20,44 +20,9 @@ const EMPTY_FORM = {
   finalValue: "",
   supervisorId: "",
   departmentHeadId: "",
+  status: "Approved",
   invoice: null
 };
-
-const expenseColumns = [
-  {
-    key: "description",
-    label: "Expense",
-    render: (row) => (
-      <div className="stack-xs">
-        <strong>{row.description}</strong>
-        <span className="table-copy">{row.project?.name || row.projectName || row.project || "-"}</span>
-      </div>
-    )
-  },
-  {
-    key: "managedBy",
-    label: "Managed by",
-    render: (row) =>
-      row.managedBy?.name ||
-      row.supervisor?.name ||
-      row.departmentHead?.name ||
-      row.supervisorName ||
-      row.departmentHeadName ||
-      "-"
-  },
-  {
-    key: "finalValue",
-    label: "Value",
-    render: (row) => formatCurrency(row.finalValue || row.amount || 0)
-  },
-  {
-    key: "status",
-    label: "Status",
-    render: (row) => (
-      <Badge variant={getStatusTone(row.status || "Approved")}>{row.status || "Approved"}</Badge>
-    )
-  }
-];
 
 export default function FinancialsPage() {
   const [expenses, setExpenses] = useState([]);
@@ -66,11 +31,76 @@ export default function FinancialsPage() {
   const [departmentHeads, setDepartmentHeads] = useState([]);
   const [liabilityTotal, setLiabilityTotal] = useState(0);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const fileRef = useRef(null);
+
+  const columns = [
+    {
+      key: "description",
+      label: "Expense",
+      render: (row) => (
+        <div className="stack-xs">
+          <strong>{row.description}</strong>
+          <span className="table-copy">{row.project?.name || row.projectName || row.project || "-"}</span>
+        </div>
+      )
+    },
+    {
+      key: "managedBy",
+      label: "Managed by",
+      render: (row) =>
+        row.managedBy?.name ||
+        row.supervisor?.name ||
+        row.departmentHead?.name ||
+        row.supervisorName ||
+        row.departmentHeadName ||
+        "-"
+    },
+    {
+      key: "finalValue",
+      label: "Value",
+      render: (row) => formatCurrency(row.finalValue || row.amount || 0)
+    },
+    {
+      key: "status",
+      label: "Status",
+      render: (row) => (
+        <Badge variant={getStatusTone(row.status || "Approved")}>{row.status || "Approved"}</Badge>
+      )
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (row) => (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            const expId = row._id || row.id;
+            setEditingId(expId);
+            setForm({
+              description: row.description || "",
+              projectId: row.project?._id || row.project?.id || row.project || "",
+              qty: String(row.qty || "1"),
+              unitValue: String(row.unitValue || row.finalValue || row.amount || ""),
+              finalValue: String(row.finalValue || row.amount || ""),
+              supervisorId: row.supervisor?._id || row.supervisor?.id || row.supervisor || "",
+              departmentHeadId: row.departmentHead?._id || row.departmentHead?.id || row.departmentHead || "",
+              status: row.status || "Approved",
+              invoice: null
+            });
+            resetMessages();
+          }}
+        >
+          Edit
+        </Button>
+      )
+    }
+  ];
 
   async function loadData() {
     setLoading(true);
@@ -120,37 +150,54 @@ export default function FinancialsPage() {
     setSubmitting(true);
     resetMessages();
 
-    const payload = new FormData();
-    payload.append("description", form.description);
-    payload.append("projectId", form.projectId);
-    payload.append("qty", form.qty || "1");
-    payload.append("unitValue", form.unitValue || form.finalValue);
-    payload.append("finalValue", form.finalValue);
-
-    if (form.supervisorId) {
-      payload.append("supervisorId", form.supervisorId);
-    }
-
-    if (form.departmentHeadId) {
-      payload.append("departmentHeadId", form.departmentHeadId);
-    }
-
-    if (form.invoice) {
-      payload.append("invoice", form.invoice);
-    }
-
     try {
-      await adminApi.createExpense(payload);
-      setSuccessMessage("Expense recorded successfully.");
-      setForm(EMPTY_FORM);
+      if (editingId) {
+        const payload = {
+          description: form.description,
+          qty: Number(form.qty) || 1,
+          unitValue: Number(form.unitValue) || Number(form.finalValue),
+          finalValue: Number(form.finalValue),
+          projectId: form.projectId,
+          supervisorId: form.supervisorId || undefined,
+          departmentHeadId: form.departmentHeadId || undefined,
+          status: form.status
+        };
+        await adminApi.updateExpense(editingId, payload);
+        setSuccessMessage("Expense updated successfully.");
+        setEditingId(null);
+        setForm(EMPTY_FORM);
+      } else {
+        const payload = new FormData();
+        payload.append("description", form.description);
+        payload.append("projectId", form.projectId);
+        payload.append("qty", form.qty || "1");
+        payload.append("unitValue", form.unitValue || form.finalValue);
+        payload.append("finalValue", form.finalValue);
 
-      if (fileRef.current) {
-        fileRef.current.value = "";
+        if (form.supervisorId) {
+          payload.append("supervisorId", form.supervisorId);
+        }
+
+        if (form.departmentHeadId) {
+          payload.append("departmentHeadId", form.departmentHeadId);
+        }
+
+        if (form.invoice) {
+          payload.append("invoice", form.invoice);
+        }
+
+        await adminApi.createExpense(payload);
+        setSuccessMessage("Expense recorded successfully.");
+        setForm(EMPTY_FORM);
+
+        if (fileRef.current) {
+          fileRef.current.value = "";
+        }
       }
 
       await loadData();
     } catch (error) {
-      setErrorMessage(error.message || "Failed to record expense.");
+      setErrorMessage(error.message || "Failed to save expense.");
     } finally {
       setSubmitting(false);
     }
@@ -229,12 +276,15 @@ export default function FinancialsPage() {
         {loading ? (
           <p className="table-copy">Loading expenses...</p>
         ) : (
-          <DataTable columns={expenseColumns} rows={expenses} emptyMessage="No expense records found." />
+          <DataTable columns={columns} rows={expenses} emptyMessage="No expense records found." />
         )}
       </Surface>
 
       <div className="split-grid">
-        <Surface title="Record direct expense" subtitle="Multipart expense form with optional supervisor or department head linkage.">
+        <Surface
+          title={editingId ? "Edit direct expense" : "Record direct expense"}
+          subtitle={editingId ? "Update expense details and approval status." : "Multipart expense form with optional supervisor or department head linkage."}
+        >
           <form className="form-grid" onSubmit={handleSubmit}>
             <Field label="Description" required>
               <input className="input" value={form.description} onChange={updateField("description")} disabled={submitting} required />
@@ -278,35 +328,60 @@ export default function FinancialsPage() {
                 ))}
               </select>
             </Field>
-            <Field label="Invoice upload" className="field--full">
-              <input
-                ref={fileRef}
-                className="input"
-                type="file"
-                accept="image/*,application/pdf"
-                onChange={updateField("invoice")}
-                disabled={submitting}
-              />
-            </Field>
+            {editingId ? (
+              <Field label="Status" required>
+                <select className="select" value={form.status} onChange={updateField("status")} disabled={submitting} required>
+                  <option value="Approved">Approved</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Rejected">Rejected</option>
+                </select>
+              </Field>
+            ) : (
+              <Field label="Invoice upload" className="field--full">
+                <input
+                  ref={fileRef}
+                  className="input"
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={updateField("invoice")}
+                  disabled={submitting}
+                />
+              </Field>
+            )}
 
             <div className="button-row field--full">
               <Button type="submit" disabled={submitting}>
-                {submitting ? "Recording..." : "Record expense"}
+                {submitting ? "Saving..." : editingId ? "Update expense" : "Record expense"}
               </Button>
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={() => {
-                  setForm(EMPTY_FORM);
-                  resetMessages();
-                  if (fileRef.current) {
-                    fileRef.current.value = "";
-                  }
-                }}
-                disabled={submitting}
-              >
-                Clear form
-              </Button>
+              {editingId ? (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={() => {
+                    setEditingId(null);
+                    setForm(EMPTY_FORM);
+                    resetMessages();
+                  }}
+                  disabled={submitting}
+                >
+                  Cancel edit
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  onClick={() => {
+                    setForm(EMPTY_FORM);
+                    resetMessages();
+                    if (fileRef.current) {
+                      fileRef.current.value = "";
+                    }
+                  }}
+                  disabled={submitting}
+                >
+                  Clear form
+                </Button>
+              )}
             </div>
           </form>
         </Surface>
