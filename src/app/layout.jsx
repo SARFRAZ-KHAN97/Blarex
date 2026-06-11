@@ -1,4 +1,5 @@
 import "@/app/globals.css";
+import { AuthProvider } from "@/providers/AuthProvider";
 
 export const metadata = {
   title: "Blarex Admin Portal",
@@ -8,7 +9,9 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

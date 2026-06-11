@@ -1,11 +1,85 @@
 import { adminEndpoints } from "@/lib/endpoints";
 import { buildQueryString } from "@/lib/utils";
 
-const DEFAULT_BASE_URL = "http://localhost:3000";
+const DEFAULT_BASE_URL = "/backend";
+const ADMIN_TOKEN_KEY = "adminToken";
+
+function isBrowser() {
+  return typeof window !== "undefined";
+}
+
+export function getStoredAdminToken() {
+  return isBrowser() ? localStorage.getItem(ADMIN_TOKEN_KEY) : null;
+}
+
+export function setStoredAdminToken(token) {
+  if (isBrowser() && token) {
+    localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  }
+}
+
+export function clearStoredAdminToken() {
+  if (isBrowser()) {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  }
+}
+
+function redirectToLogin() {
+  if (isBrowser()) {
+    clearStoredAdminToken();
+    window.location.assign("/login");
+  }
+}
+
+function buildHeaders(headers, body, token) {
+  const requestHeaders = new Headers(headers);
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+
+  if (!isFormData && body && !requestHeaders.has("Content-Type")) {
+    requestHeaders.set("Content-Type", "application/json");
+  }
+
+  if (token) {
+    requestHeaders.set("Authorization", `Bearer ${token}`);
+  }
+
+  return { isFormData, requestHeaders };
+}
+
+async function parseResponse(response) {
+  if (response.status === 204) {
+    return null;
+  }
+
+  const contentType = response.headers.get("content-type") || "";
+  return contentType.includes("application/json")
+    ? response.json()
+    : response.text();
+}
+
+async function refreshAdminSession() {
+  const response = await fetch(createApiUrl(adminEndpoints.auth.refresh), {
+    method: "POST",
+    credentials: "include"
+  });
+
+  if (!response.ok) {
+    throw new Error("Session refresh failed");
+  }
+
+  const data = await parseResponse(response);
+  const nextToken = data?.token || data?.accessToken || data?.authToken;
+
+  if (nextToken) {
+    setStoredAdminToken(nextToken);
+  }
+
+  return nextToken;
+}
 
 export function createApiUrl(path, query) {
   const baseUrl =
-    process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || DEFAULT_BASE_URL;
+    DEFAULT_BASE_URL;
 
   return `${baseUrl}${path}${buildQueryString(query)}`;
 }
@@ -21,18 +95,10 @@ export async function apiRequest(
     cache = "no-store"
   } = {}
 ) {
-  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
-  const requestHeaders = new Headers(headers);
+  const initialToken = authToken || getStoredAdminToken();
+  const { isFormData, requestHeaders } = buildHeaders(headers, body, initialToken);
 
-  if (!isFormData && body && !requestHeaders.has("Content-Type")) {
-    requestHeaders.set("Content-Type", "application/json");
-  }
-
-  if (authToken) {
-    requestHeaders.set("Authorization", `Bearer ${authToken}`);
-  }
-
-  const response = await fetch(createApiUrl(path, query), {
+  let response = await fetch(createApiUrl(path, query), {
     method,
     headers: requestHeaders,
     body: isFormData || !body ? body : JSON.stringify(body),
@@ -40,19 +106,39 @@ export async function apiRequest(
     credentials: "include"
   });
 
+  const shouldRefresh =
+    response.status === 401 &&
+    !path.includes(adminEndpoints.auth.login) &&
+    !path.includes(adminEndpoints.auth.refresh);
+
+  if (shouldRefresh) {
+    try {
+      const refreshedToken = await refreshAdminSession();
+      const retryContext = buildHeaders(headers, body, refreshedToken || getStoredAdminToken());
+
+      response = await fetch(createApiUrl(path, query), {
+        method,
+        headers: retryContext.requestHeaders,
+        body: retryContext.isFormData || !body ? body : JSON.stringify(body),
+        cache,
+        credentials: "include"
+      });
+    } catch (error) {
+      redirectToLogin();
+      throw error;
+    }
+  }
+
   if (!response.ok) {
+    if (response.status === 401) {
+      redirectToLogin();
+    }
+
     const message = await response.text();
     throw new Error(message || `Request failed with status ${response.status}`);
   }
 
-  if (response.status === 204) {
-    return null;
-  }
-
-  const contentType = response.headers.get("content-type") || "";
-  return contentType.includes("application/json")
-    ? response.json()
-    : response.text();
+  return parseResponse(response);
 }
 
 export const adminApi = {
@@ -76,9 +162,14 @@ export const adminApi = {
       body: payload
     }),
   getLiabilities: () => apiRequest(adminEndpoints.dashboard.liabilities),
+  getProjectsOverview: () => apiRequest(adminEndpoints.dashboard.projectsOverview),
   getProjectStats: (projectId) =>
     apiRequest(adminEndpoints.dashboard.projectStats(projectId)),
   getProjects: () => apiRequest(adminEndpoints.projects.list),
+  getProjectOverview: (projectId) =>
+    apiRequest(adminEndpoints.projects.overview(projectId)),
+  getProjectStatement: (projectId, query) =>
+    apiRequest(adminEndpoints.projects.statement(projectId), { query }),
   createProject: (formData) =>
     apiRequest(adminEndpoints.projects.create, {
       method: "POST",
@@ -244,5 +335,23 @@ export const adminApi = {
     apiRequest(adminEndpoints.departmentHeads.create, {
       method: "POST",
       body: formData
+    }),
+  updateDepartmentHead: (departmentHeadId, formData) =>
+    apiRequest(adminEndpoints.departmentHeads.update(departmentHeadId), {
+      method: "PUT",
+      body: formData
+    }),
+  deleteDepartmentHead: (departmentHeadId) =>
+    apiRequest(adminEndpoints.departmentHeads.remove(departmentHeadId), {
+      method: "DELETE"
+    }),
+  allocateDepartmentHeadBudget: (departmentHeadId, payload) =>
+    apiRequest(adminEndpoints.departmentHeads.allocate(departmentHeadId), {
+      method: "POST",
+      body: payload
+    }),
+  getDepartmentHeadStatement: (departmentHeadId, query) =>
+    apiRequest(adminEndpoints.departmentHeads.statement(departmentHeadId), {
+      query
     })
 };

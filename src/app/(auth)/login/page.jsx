@@ -1,6 +1,10 @@
+"use client";
+
+import { useState } from "react";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import Badge from "@/components/ui/Badge";
+import { useAuth } from "@/providers/AuthProvider";
 
 const modules = [
   "Dashboard and analytics",
@@ -11,6 +15,24 @@ const modules = [
 ];
 
 export default function LoginPage() {
+  const { login } = useAuth();
+  const [email, setEmail] = useState("admin1@example.com");
+  const [password, setPassword] = useState("securepassword");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      await login(email, password);
+    } catch (err) {
+      setError(err.message || "Failed to sign in. Please check your credentials.");
+      setLoading(false);
+    }
+  };
+
   return (
     <main className="auth-shell">
       <section className="auth-panel auth-panel--brand">
@@ -57,27 +79,58 @@ export default function LoginPage() {
             <p className="section-kicker">Admin sign in</p>
             <h2 className="surface__title">Enter workspace</h2>
             <p className="surface__subtitle">
-              Frontend is scaffolded and ready for wiring to the admin auth flow.
+              Sign in with your admin credentials to open the operations workspace.
             </p>
           </div>
 
-          <form className="stack-md">
+          <form onSubmit={handleSubmit} className="stack-md" style={{ marginTop: "20px" }}>
+            {error && (
+              <div style={{
+                padding: "12px 14px",
+                border: "1px solid #848484",
+                borderRadius: "14px",
+                backgroundColor: "rgba(255, 255, 255, 0.04)",
+                color: "#f3f3f3",
+                fontSize: "0.85rem",
+                lineHeight: "1.4"
+              }}>
+                {error}
+              </div>
+            )}
+
             <Field label="Email" required>
-              <input className="input" type="email" defaultValue="admin1@example.com" />
+              <input
+                className="input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={loading}
+                required
+              />
             </Field>
 
             <Field label="Password" required>
-              <input className="input" type="password" defaultValue="securepassword" />
+              <input
+                className="input"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={loading}
+                required
+              />
             </Field>
 
-            <Button href="/dashboard" className="button--full">
-              Open admin workspace
+            <Button
+              type="submit"
+              className="button--full"
+              disabled={loading}
+            >
+              {loading ? "Signing in..." : "Open admin workspace"}
             </Button>
           </form>
 
           <p className="helper-text">
-            The login UI is in place. Hook the button to <code className="quiet-code">adminApi.login</code>{" "}
-            once backend cookies and token handling are available.
+            For testing pre-production routes, you can use the default admin credentials pre-filled above.
           </p>
         </div>
       </section>

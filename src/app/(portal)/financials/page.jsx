@@ -1,4 +1,7 @@
-import RouteMatrix from "@/components/portal/RouteMatrix";
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
 import DataTable from "@/components/ui/DataTable";
@@ -6,9 +9,19 @@ import Field from "@/components/ui/Field";
 import SectionHeading from "@/components/ui/SectionHeading";
 import StatCard from "@/components/ui/StatCard";
 import Surface from "@/components/ui/Surface";
-import { adminRouteCatalog } from "@/lib/endpoints";
-import { dashboardMetrics, expenseRecords, payoutQueue } from "@/lib/mock-data";
+import { adminApi } from "@/lib/api";
 import { formatCurrency, getStatusTone } from "@/lib/utils";
+
+const EMPTY_FORM = {
+  description: "",
+  projectId: "",
+  qty: "",
+  unitValue: "",
+  finalValue: "",
+  supervisorId: "",
+  departmentHeadId: "",
+  invoice: null
+};
 
 const expenseColumns = [
   {
@@ -17,150 +30,303 @@ const expenseColumns = [
     render: (row) => (
       <div className="stack-xs">
         <strong>{row.description}</strong>
-        <span className="table-copy">{row.project}</span>
+        <span className="table-copy">{row.project?.name || row.projectName || row.project || "-"}</span>
       </div>
     )
   },
   {
-    key: "owner",
-    label: "Owner"
+    key: "managedBy",
+    label: "Managed by",
+    render: (row) =>
+      row.managedBy?.name ||
+      row.supervisor?.name ||
+      row.departmentHead?.name ||
+      row.supervisorName ||
+      row.departmentHeadName ||
+      "-"
   },
   {
     key: "finalValue",
     label: "Value",
-    render: (row) => formatCurrency(row.finalValue)
+    render: (row) => formatCurrency(row.finalValue || row.amount || 0)
   },
   {
     key: "status",
     label: "Status",
-    render: (row) => <Badge variant={getStatusTone(row.status)}>{row.status}</Badge>
+    render: (row) => (
+      <Badge variant={getStatusTone(row.status || "Approved")}>{row.status || "Approved"}</Badge>
+    )
   }
 ];
-
-const payoutColumns = [
-  {
-    key: "project",
-    label: "Project"
-  },
-  {
-    key: "dueWorkers",
-    label: "Due workers"
-  },
-  {
-    key: "outstanding",
-    label: "Outstanding",
-    render: (row) => formatCurrency(row.outstanding)
-  },
-  {
-    key: "status",
-    label: "Status",
-    render: (row) => <Badge variant={getStatusTone(row.status)}>{row.status}</Badge>
-  }
-];
-
-const approvedTotal = expenseRecords.reduce((sum, item) => sum + item.finalValue, 0);
 
 export default function FinancialsPage() {
+  const [expenses, setExpenses] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [supervisors, setSupervisors] = useState([]);
+  const [departmentHeads, setDepartmentHeads] = useState([]);
+  const [liabilityTotal, setLiabilityTotal] = useState(0);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const fileRef = useRef(null);
+
+  async function loadData() {
+    setLoading(true);
+
+    try {
+      const [expensesResponse, liabilitiesResponse, projectsResponse, supervisorsResponse, headsResponse] =
+        await Promise.all([
+          adminApi.getExpenses().catch(() => []),
+          adminApi.getLiabilities().catch(() => null),
+          adminApi.getProjects().catch(() => []),
+          adminApi.getSupervisors().catch(() => []),
+          adminApi.getDepartmentHeads().catch(() => [])
+        ]);
+
+      setExpenses(Array.isArray(expensesResponse) ? expensesResponse : expensesResponse?.expenses || []);
+      setProjects(Array.isArray(projectsResponse) ? projectsResponse : []);
+      setSupervisors(Array.isArray(supervisorsResponse) ? supervisorsResponse : []);
+      setDepartmentHeads(Array.isArray(headsResponse) ? headsResponse : headsResponse?.departmentHeads || []);
+      setLiabilityTotal(
+        typeof liabilitiesResponse === "number"
+          ? liabilitiesResponse
+          : liabilitiesResponse?.totalLiability || liabilitiesResponse?.total || 0
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  function resetMessages() {
+    setSuccessMessage("");
+    setErrorMessage("");
+  }
+
+  function updateField(key) {
+    return (event) => {
+      const value = event.target.type === "file" ? event.target.files?.[0] || null : event.target.value;
+      setForm((current) => ({ ...current, [key]: value }));
+    };
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setSubmitting(true);
+    resetMessages();
+
+    const payload = new FormData();
+    payload.append("description", form.description);
+    payload.append("projectId", form.projectId);
+    payload.append("qty", form.qty || "1");
+    payload.append("unitValue", form.unitValue || form.finalValue);
+    payload.append("finalValue", form.finalValue);
+
+    if (form.supervisorId) {
+      payload.append("supervisorId", form.supervisorId);
+    }
+
+    if (form.departmentHeadId) {
+      payload.append("departmentHeadId", form.departmentHeadId);
+    }
+
+    if (form.invoice) {
+      payload.append("invoice", form.invoice);
+    }
+
+    try {
+      await adminApi.createExpense(payload);
+      setSuccessMessage("Expense recorded successfully.");
+      setForm(EMPTY_FORM);
+
+      if (fileRef.current) {
+        fileRef.current.value = "";
+      }
+
+      await loadData();
+    } catch (error) {
+      setErrorMessage(error.message || "Failed to record expense.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSettleProject(projectId) {
+    setSubmitting(true);
+    resetMessages();
+
+    try {
+      await adminApi.settleProjectDues(projectId);
+      setSuccessMessage("Project dues settled successfully.");
+    } catch (error) {
+      setErrorMessage(error.message || "Failed to settle project dues.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const visibleTotal = expenses.reduce((sum, expense) => sum + (expense.finalValue || expense.amount || 0), 0);
+
   return (
     <div className="stack-lg">
       <SectionHeading
         eyebrow="Expense control"
         title="Expenses, liabilities, and project dues"
-        description="The financial workspace combines expense capture with direct payout settlement visibility."
-        action={<Button>Record expense</Button>}
+        description="Financial forms are now aligned to the live expense payload and support both supervisor and department head ownership."
+        action={
+          <Button variant="secondary" onClick={loadData} disabled={loading}>
+            {loading ? "Loading..." : "Refresh"}
+          </Button>
+        }
       />
+
+      {(successMessage || errorMessage) && (
+        <div
+          style={{
+            padding: "14px 18px",
+            borderRadius: "14px",
+            border: successMessage ? "1px solid #505050" : "1px solid #848484",
+            backgroundColor: "rgba(255, 255, 255, 0.03)",
+            color: "#f3f3f3"
+          }}
+        >
+          {successMessage || errorMessage}
+        </div>
+      )}
 
       <div className="metric-grid metric-grid--three">
         <StatCard
           label="Total liability"
-          value={dashboardMetrics[0].value}
+          value={liabilityTotal}
           helper="Current wage liability snapshot"
-          trend={dashboardMetrics[0].trend}
+          trend="Live from payouts API"
           tone="critical"
           format="currency"
         />
         <StatCard
           label="Visible expenses"
-          value={approvedTotal}
-          helper="Current sample ledger value"
-          trend="Across 3 expense entries"
+          value={visibleTotal}
+          helper="Loaded expense records"
+          trend={`${expenses.length} rows in current ledger`}
           tone="warning"
           format="currency"
         />
         <StatCard
-          label="Projects with dues"
-          value={payoutQueue.length}
-          helper="Projects requiring payout settlement"
-          trend="Direct admin action available"
+          label="Payable projects"
+          value={projects.length}
+          helper="Projects available for direct settlement"
+          trend="Pulled from the project registry"
           tone="success"
         />
       </div>
 
-      <Surface title="Expense ledger" subtitle="Direct approved expense records and current statuses.">
-        <DataTable columns={expenseColumns} rows={expenseRecords} />
+      <Surface title="Expense ledger" subtitle="Live expense records returned by the admin expense endpoint.">
+        {loading ? (
+          <p className="table-copy">Loading expenses...</p>
+        ) : (
+          <DataTable columns={expenseColumns} rows={expenses} emptyMessage="No expense records found." />
+        )}
       </Surface>
 
       <div className="split-grid">
-        <Surface
-          title="Record direct expense"
-          subtitle="Multipart expense form with invoice upload and optional field ownership."
-          footer={
-            <p className="helper-text">
-              Primary submit target: <code className="quiet-code">POST /api/admin/expense</code>
-            </p>
-          }
-        >
-          <form className="form-grid">
+        <Surface title="Record direct expense" subtitle="Multipart expense form with optional supervisor or department head linkage.">
+          <form className="form-grid" onSubmit={handleSubmit}>
             <Field label="Description" required>
-              <input className="input" type="text" placeholder="Transportation costs" />
+              <input className="input" value={form.description} onChange={updateField("description")} disabled={submitting} required />
             </Field>
             <Field label="Project" required>
-              <select className="select">
-                <option>Metro Sec-62 Extension</option>
-                <option>Yamuna E-Way Hub</option>
-                <option>Jewar Airport Phase 1</option>
+              <select className="select" value={form.projectId} onChange={updateField("projectId")} disabled={submitting} required>
+                <option value="">Select project</option>
+                {projects.map((project) => (
+                  <option key={project._id || project.id} value={project._id || project.id}>
+                    {project.name}
+                  </option>
+                ))}
               </select>
             </Field>
-            <Field label="Quantity" required>
-              <input className="input" type="number" placeholder="1" />
+            <Field label="Quantity">
+              <input className="input" type="number" value={form.qty} onChange={updateField("qty")} disabled={submitting} />
             </Field>
-            <Field label="Unit value" required>
-              <input className="input" type="number" placeholder="500" />
+            <Field label="Unit value">
+              <input className="input" type="number" value={form.unitValue} onChange={updateField("unitValue")} disabled={submitting} />
             </Field>
             <Field label="Final value" required>
-              <input className="input" type="number" placeholder="500" />
+              <input className="input" type="number" value={form.finalValue} onChange={updateField("finalValue")} disabled={submitting} required />
             </Field>
-            <Field label="Supervisor or department head">
-              <input className="input" type="text" placeholder="Optional owner" />
+            <Field label="Supervisor">
+              <select className="select" value={form.supervisorId} onChange={updateField("supervisorId")} disabled={submitting}>
+                <option value="">None</option>
+                {supervisors.map((supervisor) => (
+                  <option key={supervisor._id || supervisor.id} value={supervisor._id || supervisor.id}>
+                    {[supervisor.firstname, supervisor.lastName].filter(Boolean).join(" ")}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Department head">
+              <select className="select" value={form.departmentHeadId} onChange={updateField("departmentHeadId")} disabled={submitting}>
+                <option value="">None</option>
+                {departmentHeads.map((head) => (
+                  <option key={head._id || head.id} value={head._id || head.id}>
+                    {[head.firstname || head.firstName, head.lastName].filter(Boolean).join(" ")}
+                  </option>
+                ))}
+              </select>
             </Field>
             <Field label="Invoice upload" className="field--full">
-              <input className="input" type="file" />
+              <input
+                ref={fileRef}
+                className="input"
+                type="file"
+                accept="image/*,application/pdf"
+                onChange={updateField("invoice")}
+                disabled={submitting}
+              />
             </Field>
-          </form>
 
-          <div className="button-row">
-            <Button>Record expense</Button>
-            <Button variant="secondary">Update expense</Button>
-          </div>
+            <div className="button-row field--full">
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "Recording..." : "Record expense"}
+              </Button>
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={() => {
+                  setForm(EMPTY_FORM);
+                  resetMessages();
+                  if (fileRef.current) {
+                    fileRef.current.value = "";
+                  }
+                }}
+                disabled={submitting}
+              >
+                Clear form
+              </Button>
+            </div>
+          </form>
         </Surface>
 
-        <Surface
-          title="Bulk settlement queue"
-          subtitle="Projects with outstanding wages ready for direct payout settlement."
-        >
-          <DataTable columns={payoutColumns} rows={payoutQueue} />
-          <div className="button-row">
-            <Button>Clear selected dues</Button>
-            <Button variant="secondary">Open liability summary</Button>
+        <Surface title="Settle project dues" subtitle="Trigger project-level payout settlement directly from the admin portal.">
+          <div className="summary-list">
+            {projects.map((project) => (
+              <div key={project._id || project.id} className="summary-row">
+                <div className="stack-xs">
+                  <strong>{project.name}</strong>
+                  <span className="table-copy">{project.location || project.clientName || "Project ledger entry"}</span>
+                </div>
+                <Button size="sm" variant="secondary" onClick={() => handleSettleProject(project._id || project.id)} disabled={submitting}>
+                  Settle dues
+                </Button>
+              </div>
+            ))}
           </div>
         </Surface>
       </div>
-
-      <RouteMatrix
-        title="Mapped financial endpoints"
-        subtitle="Expense CRUD, liability summary, and project payout routes."
-        routes={adminRouteCatalog.financials}
-      />
     </div>
   );
 }
