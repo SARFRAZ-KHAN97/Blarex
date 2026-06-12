@@ -36,6 +36,9 @@ export default function FinancialsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  
   const fileRef = useRef(null);
 
   const columns = [
@@ -94,6 +97,7 @@ export default function FinancialsPage() {
               invoice: null
             });
             resetMessages();
+            setShowEditModal(true);
           }}
         >
           Edit
@@ -104,7 +108,6 @@ export default function FinancialsPage() {
 
   async function loadData() {
     setLoading(true);
-
     try {
       const [expensesResponse, liabilitiesResponse, projectsResponse, supervisorsResponse, headsResponse] =
         await Promise.all([
@@ -145,59 +148,69 @@ export default function FinancialsPage() {
     };
   }
 
-  async function handleSubmit(event) {
+  async function handleCreateExpense(event) {
     event.preventDefault();
     setSubmitting(true);
     resetMessages();
 
+    const payload = new FormData();
+    payload.append("description", form.description);
+    payload.append("projectId", form.projectId);
+    payload.append("qty", form.qty || "1");
+    payload.append("unitValue", form.unitValue || form.finalValue);
+    payload.append("finalValue", form.finalValue);
+
+    if (form.supervisorId) {
+      payload.append("supervisorId", form.supervisorId);
+    }
+
+    if (form.departmentHeadId) {
+      payload.append("departmentHeadId", form.departmentHeadId);
+    }
+
+    if (form.invoice) {
+      payload.append("invoice", form.invoice);
+    }
+
     try {
-      if (editingId) {
-        const payload = {
-          description: form.description,
-          qty: Number(form.qty) || 1,
-          unitValue: Number(form.unitValue) || Number(form.finalValue),
-          finalValue: Number(form.finalValue),
-          projectId: form.projectId,
-          supervisorId: form.supervisorId || undefined,
-          departmentHeadId: form.departmentHeadId || undefined,
-          status: form.status
-        };
-        await adminApi.updateExpense(editingId, payload);
-        setSuccessMessage("Expense updated successfully.");
-        setEditingId(null);
-        setForm(EMPTY_FORM);
-      } else {
-        const payload = new FormData();
-        payload.append("description", form.description);
-        payload.append("projectId", form.projectId);
-        payload.append("qty", form.qty || "1");
-        payload.append("unitValue", form.unitValue || form.finalValue);
-        payload.append("finalValue", form.finalValue);
-
-        if (form.supervisorId) {
-          payload.append("supervisorId", form.supervisorId);
-        }
-
-        if (form.departmentHeadId) {
-          payload.append("departmentHeadId", form.departmentHeadId);
-        }
-
-        if (form.invoice) {
-          payload.append("invoice", form.invoice);
-        }
-
-        await adminApi.createExpense(payload);
-        setSuccessMessage("Expense recorded successfully.");
-        setForm(EMPTY_FORM);
-
-        if (fileRef.current) {
-          fileRef.current.value = "";
-        }
-      }
-
+      await adminApi.createExpense(payload);
+      setSuccessMessage("Expense recorded successfully.");
+      setForm(EMPTY_FORM);
+      setShowCreateModal(false);
       await loadData();
     } catch (error) {
-      setErrorMessage(error.message || "Failed to save expense.");
+      setErrorMessage(error.message || "Failed to record expense.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUpdateExpense(event) {
+    event.preventDefault();
+    if (!editingId) return;
+    setSubmitting(true);
+    resetMessages();
+
+    const payload = {
+      description: form.description,
+      qty: Number(form.qty) || 1,
+      unitValue: Number(form.unitValue) || Number(form.finalValue),
+      finalValue: Number(form.finalValue),
+      projectId: form.projectId,
+      supervisorId: form.supervisorId || undefined,
+      departmentHeadId: form.departmentHeadId || undefined,
+      status: form.status
+    };
+
+    try {
+      await adminApi.updateExpense(editingId, payload);
+      setSuccessMessage("Expense updated successfully.");
+      setEditingId(null);
+      setForm(EMPTY_FORM);
+      setShowEditModal(false);
+      await loadData();
+    } catch (error) {
+      setErrorMessage(error.message || "Failed to update expense.");
     } finally {
       setSubmitting(false);
     }
@@ -210,6 +223,7 @@ export default function FinancialsPage() {
     try {
       await adminApi.settleProjectDues(projectId);
       setSuccessMessage("Project dues settled successfully.");
+      await loadData();
     } catch (error) {
       setErrorMessage(error.message || "Failed to settle project dues.");
     } finally {
@@ -219,27 +233,65 @@ export default function FinancialsPage() {
 
   const visibleTotal = expenses.reduce((sum, expense) => sum + (expense.finalValue || expense.amount || 0), 0);
 
+  const settleColumns = [
+    {
+      key: "projectName",
+      label: "Project",
+      render: (row) => (
+        <div className="stack-xs">
+          <strong>{row.name}</strong>
+          <span className="table-copy">{row.location || "Active location"}</span>
+        </div>
+      )
+    },
+    {
+      key: "client",
+      label: "Client",
+      render: (row) => row.clientName || "-"
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      render: (row) => (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => handleSettleProject(row._id || row.id)}
+          disabled={submitting}
+        >
+          Settle dues
+        </Button>
+      )
+    }
+  ];
+
   return (
     <div className="stack-lg">
       <SectionHeading
         eyebrow="Expense control"
         title="Expenses, liabilities, and project dues"
-        description="Financial forms are now aligned to the live expense payload and support both supervisor and department head ownership."
+        description="Monitor organization liabilities, record direct site expenses, and settle outstanding project dues."
         action={
-          <Button variant="secondary" onClick={loadData} disabled={loading}>
-            {loading ? "Loading..." : "Refresh"}
-          </Button>
+          <div className="button-row">
+            <Button onClick={() => { setForm(EMPTY_FORM); resetMessages(); setShowCreateModal(true); }}>
+              Record expense
+            </Button>
+            <Button variant="secondary" onClick={loadData} disabled={loading}>
+              Refresh
+            </Button>
+          </div>
         }
       />
 
       {(successMessage || errorMessage) && (
         <div
           style={{
-            padding: "14px 18px",
-            borderRadius: "14px",
-            border: successMessage ? "1px solid #505050" : "1px solid #848484",
+            padding: "13px 18px",
+            borderRadius: "12px",
+            border: successMessage ? "1px solid #404040" : "1px solid #7a7a7a",
             backgroundColor: "rgba(255, 255, 255, 0.03)",
-            color: "#f3f3f3"
+            color: "#f3f3f3",
+            fontSize: "0.9rem"
           }}
         >
           {successMessage || errorMessage}
@@ -272,7 +324,7 @@ export default function FinancialsPage() {
         />
       </div>
 
-      <Surface title="Expense ledger" subtitle="Live expense records returned by the admin expense endpoint.">
+      <Surface title="Expense ledger" subtitle="Direct organization expenses and supervisor-recorded disbursements.">
         {loading ? (
           <p className="table-copy">Loading expenses...</p>
         ) : (
@@ -280,63 +332,87 @@ export default function FinancialsPage() {
         )}
       </Surface>
 
-      <div className="split-grid">
-        <Surface
-          title={editingId ? "Edit direct expense" : "Record direct expense"}
-          subtitle={editingId ? "Update expense details and approval status." : "Multipart expense form with optional supervisor or department head linkage."}
+      {/* Settle project dues in full screen table width */}
+      <Surface title="Settle project dues" subtitle="Trigger project-level payout settlement directly from the admin portal.">
+        <DataTable columns={settleColumns} rows={projects} emptyMessage="No projects found for settlement." />
+      </Surface>
+
+      {/* Create Expense Modal */}
+      {showCreateModal && (
+        <div
+          style={{
+            position: "fixed", inset: 0, zIndex: 1100,
+            background: "rgba(0,0,0,0.65)", backdropFilter: "blur(6px)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            padding: "24px",
+          }}
+          onClick={(e) => { if (e.target === e.currentTarget) setShowCreateModal(false); }}
         >
-          <form className="form-grid" onSubmit={handleSubmit}>
-            <Field label="Description" required>
-              <input className="input" value={form.description} onChange={updateField("description")} disabled={submitting} required />
-            </Field>
-            <Field label="Project" required>
-              <select className="select" value={form.projectId} onChange={updateField("projectId")} disabled={submitting} required>
-                <option value="">Select project</option>
-                {projects.map((project) => (
-                  <option key={project._id || project.id} value={project._id || project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Quantity">
-              <input className="input" type="number" value={form.qty} onChange={updateField("qty")} disabled={submitting} />
-            </Field>
-            <Field label="Unit value">
-              <input className="input" type="number" value={form.unitValue} onChange={updateField("unitValue")} disabled={submitting} />
-            </Field>
-            <Field label="Final value" required>
-              <input className="input" type="number" value={form.finalValue} onChange={updateField("finalValue")} disabled={submitting} required />
-            </Field>
-            <Field label="Supervisor">
-              <select className="select" value={form.supervisorId} onChange={updateField("supervisorId")} disabled={submitting}>
-                <option value="">None</option>
-                {supervisors.map((supervisor) => (
-                  <option key={supervisor._id || supervisor.id} value={supervisor._id || supervisor.id}>
-                    {[supervisor.firstname, supervisor.lastName].filter(Boolean).join(" ")}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Department head">
-              <select className="select" value={form.departmentHeadId} onChange={updateField("departmentHeadId")} disabled={submitting}>
-                <option value="">None</option>
-                {departmentHeads.map((head) => (
-                  <option key={head._id || head.id} value={head._id || head.id}>
-                    {[head.firstname || head.firstName, head.lastName].filter(Boolean).join(" ")}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {editingId ? (
-              <Field label="Status" required>
-                <select className="select" value={form.status} onChange={updateField("status")} disabled={submitting} required>
-                  <option value="Approved">Approved</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Rejected">Rejected</option>
+          <div style={{
+            background: "var(--surface)", border: "1px solid rgba(255,255,255,0.1)",
+            borderRadius: "20px", padding: "32px", width: "100%", maxWidth: "600px",
+            maxHeight: "90vh", overflowY: "auto",
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px" }}>
+              <div>
+                <p style={{ fontSize: "0.72rem", color: "var(--text-soft)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "4px" }}>
+                  Expense control
+                </p>
+                <h2 style={{ fontSize: "1.25rem", fontWeight: 700, color: "var(--text)", margin: 0 }}>
+                  Record direct expense
+                </h2>
+              </div>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                style={{ background: "none", border: "none", color: "var(--text-soft)", cursor: "pointer", fontSize: "1.4rem", lineHeight: 1 }}
+              >
+                ×
+              </button>
+            </div>
+
+            <form className="form-grid" onSubmit={handleCreateExpense}>
+              <Field label="Description" required>
+                <input className="input" value={form.description} onChange={updateField("description")} disabled={submitting} required />
+              </Field>
+              <Field label="Project" required>
+                <select className="select" value={form.projectId} onChange={updateField("projectId")} disabled={submitting} required>
+                  <option value="">Select project</option>
+                  {projects.map((project) => (
+                    <option key={project._id || project.id} value={project._id || project.id}>
+                      {project.name}
+                    </option>
+                  ))}
                 </select>
               </Field>
-            ) : (
+              <Field label="Quantity">
+                <input className="input" type="number" value={form.qty} onChange={updateField("qty")} disabled={submitting} />
+              </Field>
+              <Field label="Unit value">
+                <input className="input" type="number" value={form.unitValue} onChange={updateField("unitValue")} disabled={submitting} />
+              </Field>
+              <Field label="Final value" required>
+                <input className="input" type="number" value={form.finalValue} onChange={updateField("finalValue")} disabled={submitting} required />
+              </Field>
+              <Field label="Supervisor">
+                <select className="select" value={form.supervisorId} onChange={updateField("supervisorId")} disabled={submitting}>
+                  <option value="">None</option>
+                  {supervisors.map((supervisor) => (
+                    <option key={supervisor._id || supervisor.id} value={supervisor._id || supervisor.id}>
+                      {[supervisor.firstname, supervisor.lastName].filter(Boolean).join(" ")}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Department head">
+                <select className="select" value={form.departmentHeadId} onChange={updateField("departmentHeadId")} disabled={submitting}>
+                  <option value="">None</option>
+                  {departmentHeads.map((head) => (
+                    <option key={head._id || head.id} value={head._id || head.id}>
+                      {[head.firstname || head.firstName, head.lastName].filter(Boolean).join(" ")}
+                    </option>
+                  ))}
+                </select>
+              </Field>
               <Field label="Invoice upload" className="field--full">
                 <input
                   ref={fileRef}
@@ -347,61 +423,116 @@ export default function FinancialsPage() {
                   disabled={submitting}
                 />
               </Field>
-            )}
 
-            <div className="button-row field--full">
-              <Button type="submit" disabled={submitting}>
-                {submitting ? "Saving..." : editingId ? "Update expense" : "Record expense"}
-              </Button>
-              {editingId ? (
-                <Button
-                  variant="secondary"
-                  type="button"
-                  onClick={() => {
-                    setEditingId(null);
-                    setForm(EMPTY_FORM);
-                    resetMessages();
-                  }}
-                  disabled={submitting}
-                >
-                  Cancel edit
+              <div className="button-row field--full" style={{ paddingTop: "12px" }}>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? "Recording…" : "Record expense"}
                 </Button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  type="button"
-                  onClick={() => {
-                    setForm(EMPTY_FORM);
-                    resetMessages();
-                    if (fileRef.current) {
-                      fileRef.current.value = "";
-                    }
-                  }}
-                  disabled={submitting}
-                >
-                  Clear form
-                </Button>
-              )}
-            </div>
-          </form>
-        </Surface>
-
-        <Surface title="Settle project dues" subtitle="Trigger project-level payout settlement directly from the admin portal.">
-          <div className="summary-list">
-            {projects.map((project) => (
-              <div key={project._id || project.id} className="summary-row">
-                <div className="stack-xs">
-                  <strong>{project.name}</strong>
-                  <span className="table-copy">{project.location || project.clientName || "Project ledger entry"}</span>
-                </div>
-                <Button size="sm" variant="secondary" onClick={() => handleSettleProject(project._id || project.id)} disabled={submitting}>
-                  Settle dues
+                <Button type="button" variant="secondary" onClick={() => setShowCreateModal(false)} disabled={submitting}>
+                  Cancel
                 </Button>
               </div>
-            ))}
+            </form>
           </div>
-        </Surface>
-      </div>
+        </div>
+      )}
+
+      {/* Edit Expense Modal */}
+      {showEditModal && (
+        <div
+          style={{
+            position: "fixed", inset: 0, zIndex: 1100,
+            background: "rgba(0,0,0,0.65)", backdropFilter: "blur(6px)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            padding: "24px",
+          }}
+          onClick={(e) => { if (e.target === e.currentTarget) setShowEditModal(false); }}
+        >
+          <div style={{
+            background: "var(--surface)", border: "1px solid rgba(255,255,255,0.1)",
+            borderRadius: "20px", padding: "32px", width: "100%", maxWidth: "600px",
+            maxHeight: "90vh", overflowY: "auto",
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px" }}>
+              <div>
+                <p style={{ fontSize: "0.72rem", color: "var(--text-soft)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: "4px" }}>
+                  Expense control
+                </p>
+                <h2 style={{ fontSize: "1.25rem", fontWeight: 700, color: "var(--text)", margin: 0 }}>
+                  Edit direct expense
+                </h2>
+              </div>
+              <button
+                onClick={() => { setShowEditModal(false); setEditingId(null); }}
+                style={{ background: "none", border: "none", color: "var(--text-soft)", cursor: "pointer", fontSize: "1.4rem", lineHeight: 1 }}
+              >
+                ×
+              </button>
+            </div>
+
+            <form className="form-grid" onSubmit={handleUpdateExpense}>
+              <Field label="Description" required>
+                <input className="input" value={form.description} onChange={updateField("description")} disabled={submitting} required />
+              </Field>
+              <Field label="Project" required>
+                <select className="select" value={form.projectId} onChange={updateField("projectId")} disabled={submitting} required>
+                  <option value="">Select project</option>
+                  {projects.map((project) => (
+                    <option key={project._id || project.id} value={project._id || project.id}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Quantity">
+                <input className="input" type="number" value={form.qty} onChange={updateField("qty")} disabled={submitting} />
+              </Field>
+              <Field label="Unit value">
+                <input className="input" type="number" value={form.unitValue} onChange={updateField("unitValue")} disabled={submitting} />
+              </Field>
+              <Field label="Final value" required>
+                <input className="input" type="number" value={form.finalValue} onChange={updateField("finalValue")} disabled={submitting} required />
+              </Field>
+              <Field label="Supervisor">
+                <select className="select" value={form.supervisorId} onChange={updateField("supervisorId")} disabled={submitting}>
+                  <option value="">None</option>
+                  {supervisors.map((supervisor) => (
+                    <option key={supervisor._id || supervisor.id} value={supervisor._id || supervisor.id}>
+                      {[supervisor.firstname, supervisor.lastName].filter(Boolean).join(" ")}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Department head">
+                <select className="select" value={form.departmentHeadId} onChange={updateField("departmentHeadId")} disabled={submitting}>
+                  <option value="">None</option>
+                  {departmentHeads.map((head) => (
+                    <option key={head._id || head.id} value={head._id || head.id}>
+                      {[head.firstname || head.firstName, head.lastName].filter(Boolean).join(" ")}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Status" required>
+                <select className="select" value={form.status} onChange={updateField("status")} disabled={submitting} required>
+                  <option value="Approved">Approved</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Rejected">Rejected</option>
+                </select>
+              </Field>
+
+              <div className="button-row field--full" style={{ paddingTop: "12px" }}>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? "Updating…" : "Update expense"}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => { setShowEditModal(false); setEditingId(null); }} disabled={submitting}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

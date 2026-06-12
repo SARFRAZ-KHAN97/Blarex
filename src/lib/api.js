@@ -200,7 +200,7 @@ export const adminApi = {
     }),
   getProjectMaterialHistory: (projectId) =>
     apiRequest(adminEndpoints.projects.materialHistory(projectId)),
-  settleProjectDues: (projectId, payload) =>
+  settleProjectDues: (projectId, payload = {}) =>
     apiRequest(adminEndpoints.projects.payout(projectId), {
       method: "POST",
       body: payload

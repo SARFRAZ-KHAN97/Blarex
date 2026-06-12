@@ -7,7 +7,9 @@ const formattedDate = new Intl.DateTimeFormat("en-IN", {
   year: "numeric"
 }).format(new Date());
 
-export default function HeaderBar({ meta }) {
+export default function HeaderBar({ meta, theme, onToggleTheme }) {
+  const isDark = theme === "dark";
+
   return (
     <header className="topbar">
       <div className="topbar__content">
@@ -25,6 +27,17 @@ export default function HeaderBar({ meta }) {
             placeholder="Search projects, workers, requests"
           />
         </label>
+
+        <button
+          type="button"
+          className="theme-toggle"
+          onClick={onToggleTheme}
+          title={isDark ? "Switch to light theme" : "Switch to dark theme"}
+        >
+          <span className="theme-toggle__icon">{isDark ? "☀️" : "🌙"}</span>
+          {isDark ? "Light" : "Dark"}
+        </button>
+
         <Badge variant="neutral">PreProd mapped</Badge>
         <button type="button" className="icon-button" aria-label="Notifications">
           <Icon name="bell" />
