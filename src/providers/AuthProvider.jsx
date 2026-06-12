@@ -34,12 +34,7 @@ export function AuthProvider({ children }) {
   };
 
   useEffect(() => {
-    const token = getStoredAdminToken();
-    if (token) {
-      loadProfile();
-    } else {
-      setLoading(false);
-    }
+    loadProfile();
   }, []);
 
   const login = async (email, password) => {

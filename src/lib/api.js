@@ -27,7 +27,9 @@ export function clearStoredAdminToken() {
 function redirectToLogin() {
   if (isBrowser()) {
     clearStoredAdminToken();
-    window.location.assign("/login");
+    if (window.location.pathname !== "/login") {
+      window.location.assign("/login");
+    }
   }
 }
 

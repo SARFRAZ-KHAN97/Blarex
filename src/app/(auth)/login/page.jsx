@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import Field from "@/components/ui/Field";
 import Badge from "@/components/ui/Badge";
@@ -15,11 +16,35 @@ const modules = [
 ];
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, user, loading: authLoading } = useAuth();
+  const router = useRouter();
   const [email, setEmail] = useState("admin1@example.com");
   const [password, setPassword] = useState("securepassword");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.push("/dashboard");
+    }
+  }, [user, authLoading, router]);
+
+  if (authLoading) {
+    return (
+      <div style={{
+        display: "grid",
+        placeItems: "center",
+        minHeight: "100vh",
+        backgroundColor: "#060606",
+        color: "#f3f3f3",
+      }}>
+        <div className="stack-sm" style={{ textAlign: "center" }}>
+          <div className="brand-mark" style={{ margin: "0 auto" }}>B</div>
+          <p className="section-kicker" style={{ marginTop: "12px" }}>Authenticating session</p>
+        </div>
+      </div>
+    );
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
