@@ -254,14 +254,6 @@ export default function DashboardPage() {
             <span className="tab-button__count">{metrics[3].value}</span>
           )}
         </button>
-        <button
-          type="button"
-          className={`tab-button ${activeTab === "system" ? "tab-button--active" : ""}`}
-          onClick={() => setActiveTab("system")}
-        >
-          <Icon name="shield" style={{ width: "16px", height: "16px", marginRight: "8px" }} />
-          <span>System Info</span>
-        </button>
       </div>
 
       {activeTab === "projects" && (
@@ -299,55 +291,6 @@ export default function DashboardPage() {
               );
             })}
           </div>
-        </div>
-      )}
-
-      {activeTab === "system" && (
-        <div className="split-grid">
-          <Surface title="Workspace pulse" subtitle="Real-time summaries driving your portal workspace.">
-            <div className="summary-list">
-              <div className="summary-row">
-                <div className="stack-xs">
-                  <strong>Available overviews</strong>
-                  <span className="table-copy">{metrics[2].value} project summaries are live.</span>
-                </div>
-                <Badge variant="success">Active</Badge>
-              </div>
-              <div className="summary-row">
-                <div className="stack-xs">
-                  <strong>Payout exposure</strong>
-                  <span className="table-copy">Current liabilities total {formatCurrency(metrics[0].value || 0)}.</span>
-                </div>
-                <Badge variant="critical">Tracked</Badge>
-              </div>
-              <div className="summary-row">
-                <div className="stack-xs">
-                  <strong>Approval load</strong>
-                  <span className="table-copy">{metrics[3].value} items pending review.</span>
-                </div>
-                <Badge variant="warning">Action Needed</Badge>
-              </div>
-            </div>
-          </Surface>
-
-          <Surface title="Environment metadata" subtitle="Underlying infrastructure and API status details.">
-            <div className="summary-list">
-              <div className="summary-row">
-                <div className="stack-xs">
-                  <strong>Backend connection</strong>
-                  <span className="table-copy">Admin backend node at http://52.44.10.87:3000</span>
-                </div>
-                <Badge variant="success">Connected</Badge>
-              </div>
-              <div className="summary-row">
-                <div className="stack-xs">
-                  <strong>Specs & collection</strong>
-                  <span className="table-copy">Aligned to Postman Collection v1.0.3 (10 June).</span>
-                </div>
-                <Badge variant="success">v1.0.3</Badge>
-              </div>
-            </div>
-          </Surface>
         </div>
       )}
     </div>

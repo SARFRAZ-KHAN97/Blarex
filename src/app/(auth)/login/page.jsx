@@ -7,19 +7,11 @@ import Field from "@/components/ui/Field";
 import Badge from "@/components/ui/Badge";
 import { useAuth } from "@/providers/AuthProvider";
 
-const modules = [
-  "Dashboard and analytics",
-  "Project and supervisor management",
-  "Worker registry and transfers",
-  "Approval inbox and kharcha review",
-  "Finance, expenses, and attendance audit"
-];
-
 export default function LoginPage() {
   const { login, user, loading: authLoading } = useAuth();
   const router = useRouter();
-  const [email, setEmail] = useState("admin1@example.com");
-  const [password, setPassword] = useState("securepassword");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -64,37 +56,6 @@ export default function LoginPage() {
         <Badge variant="neutral">Business portal</Badge>
         <div className="stack-sm">
           <h1 className="auth-title">Blarex Admin Operations</h1>
-          <p className="auth-copy">
-            A straight, structured control room for projects, workforce, payouts,
-            attendance, and approvals.
-          </p>
-        </div>
-
-        <div className="hero-metrics">
-          <div className="hero-metric">
-            <span className="hero-metric__label">Sections mapped</span>
-            <strong className="hero-metric__value">8</strong>
-          </div>
-          <div className="hero-metric">
-            <span className="hero-metric__label">Admin routes covered</span>
-            <strong className="hero-metric__value">40+</strong>
-          </div>
-          <div className="hero-metric">
-            <span className="hero-metric__label">Theme direction</span>
-            <strong className="hero-metric__value">Monochrome</strong>
-          </div>
-        </div>
-
-        <div className="stack-sm">
-          <p className="section-kicker">Workspace modules</p>
-          <div className="module-list">
-            {modules.map((module) => (
-              <div key={module} className="module-item">
-                <span className="module-item__dot" />
-                <span>{module}</span>
-              </div>
-            ))}
-          </div>
         </div>
       </section>
 
@@ -103,9 +64,6 @@ export default function LoginPage() {
           <div className="stack-xs">
             <p className="section-kicker">Admin sign in</p>
             <h2 className="surface__title">Enter workspace</h2>
-            <p className="surface__subtitle">
-              Sign in with your admin credentials to open the operations workspace.
-            </p>
           </div>
 
           <form onSubmit={handleSubmit} className="stack-md" style={{ marginTop: "20px" }}>
@@ -153,10 +111,6 @@ export default function LoginPage() {
               {loading ? "Signing in..." : "Open admin workspace"}
             </Button>
           </form>
-
-          <p className="helper-text">
-            For testing pre-production routes, you can use the default admin credentials pre-filled above.
-          </p>
         </div>
       </section>
     </main>

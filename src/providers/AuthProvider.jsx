@@ -13,7 +13,8 @@ const AuthContext = createContext({
   user: null,
   loading: true,
   login: async () => {},
-  logout: async () => {}
+  logout: async () => {},
+  updateProfile: async () => {}
 });
 
 export function AuthProvider({ children }) {
@@ -72,8 +73,18 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const updateProfile = async (payload) => {
+    try {
+      const updatedUser = await adminApi.updateProfile(payload);
+      setUser(updatedUser);
+      return updatedUser;
+    } catch (error) {
+      throw error;
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );

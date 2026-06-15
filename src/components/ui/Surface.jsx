@@ -14,7 +14,6 @@ export default function Surface({
         <div className="surface__header">
           <div className="stack-xs">
             {title ? <h2 className="surface__title">{title}</h2> : null}
-            {subtitle ? <p className="surface__subtitle">{subtitle}</p> : null}
           </div>
           {action ? <div className="surface__action">{action}</div> : null}
         </div>

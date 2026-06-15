@@ -41,7 +41,7 @@ export default function Sidebar({ pathname }) {
           <div className="profile-card__avatar">{getInitials("Admin Control")}</div>
           <div className="stack-xs">
             <p className="profile-card__title">Admin Control</p>
-            <p className="profile-card__copy">PreProd route map loaded</p>
+            <p className="profile-card__copy">Operations portal</p>
           </div>
         </div>
       </div>

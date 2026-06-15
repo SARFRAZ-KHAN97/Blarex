@@ -24,8 +24,6 @@ export default function StatCard({
     <article className={`stat-card stat-card--${tone}`}>
       <p className="stat-card__label">{label}</p>
       <strong className="stat-card__value">{getDisplayValue(value, format)}</strong>
-      <p className="stat-card__helper">{helper}</p>
-      {trend ? <p className="stat-card__trend">{trend}</p> : null}
     </article>
   );
 }

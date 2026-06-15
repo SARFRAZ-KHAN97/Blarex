@@ -334,6 +334,8 @@ export const adminApi = {
       body: payload
     }),
   getDepartmentHeads: () => apiRequest(adminEndpoints.departmentHeads.list),
+  getDepartmentHead: (departmentHeadId) =>
+    apiRequest(adminEndpoints.departmentHeads.detail(departmentHeadId)),
   createDepartmentHead: (formData) =>
     apiRequest(adminEndpoints.departmentHeads.create, {
       method: "POST",

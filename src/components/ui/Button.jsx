@@ -6,7 +6,8 @@ const variantClasses = {
   primary: "button--primary",
   secondary: "button--secondary",
   ghost: "button--ghost",
-  subtle: "button--subtle"
+  subtle: "button--subtle",
+  danger: "button--danger"
 };
 
 const sizeClasses = {
