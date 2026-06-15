@@ -4,7 +4,7 @@ const nextConfig = {
     return [
       {
         source: "/backend/:path*",
-        destination: "http://52.44.10.87:3000/:path*",
+        destination: "http://44.203.55.178:3000/:path*",
       },
     ];
   },
