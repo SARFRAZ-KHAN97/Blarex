@@ -65,7 +65,7 @@ export const pageMeta = {
   "/approvals": {
     eyebrow: "Action center",
     title: "Approval Inbox",
-    description: "Review supervisor-originated requests for materials, enrollment, edits, removals, and advances."
+    description: "Review requests for materials, enrollment, edits, removals and advances."
   },
   "/financials": {
     eyebrow: "Expense control",

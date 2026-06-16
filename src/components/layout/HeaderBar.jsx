@@ -99,15 +99,6 @@ export default function HeaderBar({ meta, theme, onToggleTheme }) {
         </div>
 
         <div className="topbar__actions">
-          <label className="search-field">
-            <Icon name="search" className="search-field__icon" />
-            <input
-              className="search-field__input"
-              type="search"
-              placeholder="Search projects, workers, requests"
-            />
-          </label>
-
           <button
             type="button"
             className="theme-toggle"

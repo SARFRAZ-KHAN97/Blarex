@@ -49,38 +49,53 @@ const DEFAULT_METRICS = [
 
 const projectColumns = [
   {
-    key: "name",
+    key: "projectName",
     label: "Project",
     render: (row) => (
       <div className="stack-xs">
-        <strong>{row.name}</strong>
-        <span className="table-copy">{row.location || row.clientName || "Active site"}</span>
+        <strong>{row.projectName || "-"}</strong>
+        <span className="table-copy">{row.location || "—"}</span>
       </div>
     )
+  },
+  {
+    key: "deliverableClientName",
+    label: "Client",
+    render: (row) => row.deliverableClientName || "-"
   },
   {
     key: "budget",
     label: "Budget",
     render: (row) => (
       <div className="stack-xs">
-        <span>{formatCompactCurrency(row.totalExpenses || row.spent || 0)}</span>
+        <span>{formatCompactCurrency(row.totalExpenses || 0)}</span>
         <span className="table-copy">
-          of {formatCompactCurrency(row.estimatedBudget || row.budget || 0)}
+          of {formatCompactCurrency(row.estimatedBudget || 0)}
         </span>
       </div>
     )
   },
   {
-    key: "liability",
-    label: "Liability",
-    render: (row) => formatCurrency(row.liability || 0)
+    key: "PO_Amount",
+    label: "PO",
+    render: (row) => (
+      <div className="stack-xs">
+        <span>{row.PO_Code || "—"}</span>
+        {row.PO_Amount ? (
+          <span className="table-copy">{formatCompactCurrency(row.PO_Amount)}</span>
+        ) : null}
+      </div>
+    )
   },
   {
-    key: "status",
-    label: "Status",
-    render: (row) => (
-      <Badge variant={getStatusTone(row.status || "Active")}>{row.status || "Active"}</Badge>
-    )
+    key: "avgWorkerPresent",
+    label: "Avg Workers",
+    render: (row) => row.avgWorkerPresent ?? "-"
+  },
+  {
+    key: "avgWorkerPayments",
+    label: "Avg Payments",
+    render: (row) => row.avgWorkerPayments ? formatCurrency(row.avgWorkerPayments) : "-"
   }
 ];
 
@@ -258,8 +273,8 @@ export default function DashboardPage() {
 
       {activeTab === "projects" && (
         <Surface
-          title="Project financial health"
-          subtitle="Budget and liability visibility from the live project summary feed."
+          title="Project Overview"
+          subtitle="Overview statistics from the live project summary feed."
         >
           {loading ? (
             <p className="table-copy">Loading dashboard projects...</p>

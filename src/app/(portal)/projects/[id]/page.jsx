@@ -57,7 +57,6 @@ export default function ProjectDetailsPage({ params }) {
   const [statementFilters, setStatementFilters] = useState({ from: "", to: "", type: "" });
 
   const [projectOverview, setProjectOverview] = useState(null);
-  const [projectStats, setProjectStats] = useState(null);
 
   async function loadData() {
     setLoading(true);
@@ -147,20 +146,10 @@ export default function ProjectDetailsPage({ params }) {
     }
   }
 
-  async function loadProjectStats() {
-    try {
-      const stats = await adminApi.getProjectStats(projectId);
-      setProjectStats(stats);
-    } catch {
-      setProjectStats(null);
-    }
-  }
-
   useEffect(() => {
     loadData();
     loadProjectStatement();
     loadProjectOverview();
-    loadProjectStats();
   }, [projectId]);
 
   function resetMessages() {
@@ -314,67 +303,75 @@ export default function ProjectDetailsPage({ params }) {
   }
 
   /* ─── Overview tiles data ─── */
-  const overviewTiles = project
+  const overviewTiles = projectOverview
     ? [
-        { label: "Client", value: project.clientName || "-" },
-        { label: "Deliverable client", value: project.deliverableClient || "-" },
-        { label: "Location", value: project.location || "-" },
-        { label: "Status", value: project.status || "Active" },
+        { label: "Project name", value: projectOverview.projectName || "-" },
+        { label: "Client", value: projectOverview.deliverableClientName || "-" },
+        { label: "Location", value: projectOverview.location || "-" },
         {
           label: "Estimated budget",
-          value: project.estimatedBudget ? formatCurrency(project.estimatedBudget) : "-",
+          value: projectOverview.estimatedBudget ? formatCurrency(projectOverview.estimatedBudget) : "-",
         },
-        { label: "PO code", value: project.PO_Code || "—" },
+        {
+          label: "Total expenses",
+          value: projectOverview.totalExpenses ? formatCurrency(projectOverview.totalExpenses) : "-",
+        },
+        { label: "PO code", value: projectOverview.PO_Code || "—" },
         {
           label: "PO amount",
-          value: project.PO_Amount ? formatCompactCurrency(project.PO_Amount) : "—",
+          value: projectOverview.PO_Amount ? formatCompactCurrency(projectOverview.PO_Amount) : "—",
         },
-        { label: "Start date", value: project.startDate?.split("T")[0] || "-" },
-        { label: "End date", value: project.endDate?.split("T")[0] || "-" },
-        ...(projectOverview
-          ? [
-              {
-                label: "Avg workers present",
-                value: String(
-                  projectOverview.avgWorkersPresent ??
-                    projectOverview.averageWorkersPresent ??
-                    "-"
-                ),
-              },
-              {
-                label: "Avg worker payment",
-                value:
-                  projectOverview.avgWorkerPayment || projectOverview.averagePayment
-                    ? formatCurrency(
-                        projectOverview.avgWorkerPayment || projectOverview.averagePayment
-                      )
-                    : "-",
-              },
-              ...(projectOverview.totalWorkers !== undefined
-                ? [{ label: "Total workers", value: String(projectOverview.totalWorkers) }]
-                : []),
-            ]
-          : []),
-        ...(projectStats
-          ? [
-              {
-                label: "Budget spent",
-                value: formatCurrency(
-                  projectStats.budgetSpent || projectStats.spentBudget || projectStats.spent || 0
-                ),
-              },
-              {
-                label: "Worker count",
-                value: String(projectStats.workerCount || projectStats.workers || 0),
-              },
-              {
-                label: "Supervisor count",
-                value: String(projectStats.supervisorCount || projectStats.supervisors || 0),
-              },
-            ]
+        {
+          label: "Avg workers present",
+          value: String(projectOverview.avgWorkerPresent ?? "-"),
+        },
+        {
+          label: "Avg worker payments",
+          value: projectOverview.avgWorkerPayments ? formatCurrency(projectOverview.avgWorkerPayments) : "-",
+        },
+        { label: "Start date", value: projectOverview.startDate?.split("T")[0] || "-" },
+        { label: "End date", value: projectOverview.endDate?.split("T")[0] || "-" },
+        { label: "Tentative delivery", value: projectOverview.tentativeDeliveryDate?.split("T")[0] || "—" },
+        ...(projectOverview.purchaseOrder
+          ? [{
+              label: "Purchase order",
+              value: projectOverview.purchaseOrder.split("/").pop(),
+              href: (() => {
+                const relativePath = projectOverview.purchaseOrder.replace(/^\/home\/ubuntu\/ver\d+\//, "");
+                return `/backend/${relativePath}`;
+              })(),
+            }]
           : []),
       ]
-    : [];
+    : project
+      ? [
+          { label: "Project name", value: project.name || "-" },
+          { label: "Client", value: project.clientName || "-" },
+          { label: "Location", value: project.location || "-" },
+          {
+            label: "Estimated budget",
+            value: project.estimatedBudget ? formatCurrency(project.estimatedBudget) : "-",
+          },
+          { label: "PO code", value: project.PO_Code || "—" },
+          {
+            label: "PO amount",
+            value: project.PO_Amount ? formatCompactCurrency(project.PO_Amount) : "—",
+          },
+          { label: "Start date", value: project.startDate?.split("T")[0] || "-" },
+          { label: "End date", value: project.endDate?.split("T")[0] || "-" },
+          { label: "Tentative delivery", value: project.tentativeDeliveryDate?.split("T")[0] || "—" },
+          ...(project.purchaseOrder
+            ? [{
+                label: "Purchase order",
+                value: project.purchaseOrder.split("/").pop(),
+                href: (() => {
+                  const relativePath = project.purchaseOrder.replace(/^\/home\/ubuntu\/ver\d+\//, "");
+                  return `/backend/${relativePath}`;
+                })(),
+              }]
+            : []),
+        ]
+      : [];
 
   return (
     <div className="stack-lg">
@@ -382,8 +379,8 @@ export default function ProjectDetailsPage({ params }) {
       {/* Page header */}
       <SectionHeading
         eyebrow="Project Control Panel"
-        title={project?.name || "Project Details"}
-        description={`${project?.location || "—"}  ·  ${project?.status || "Active"}`}
+        title={projectOverview?.projectName || project?.name || "Project Details"}
+        description={`${projectOverview?.location || project?.location || "—"}  ·  ${project?.status || "Active"}`}
         action={
           <div className="button-row">
             <Button href="/projects" variant="secondary">Back to register</Button>
@@ -450,11 +447,23 @@ export default function ProjectDetailsPage({ params }) {
                 >
                   {tile.label}
                 </span>
-                <span style={{ fontWeight: 600, fontSize: "0.93rem", color: "var(--text)" }}>
-                  {tile.value}
-                </span>
+                {tile.href ? (
+                  <a
+                    href={tile.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ fontWeight: 600, fontSize: "0.93rem", color: "var(--text)", textDecoration: "underline", textUnderlineOffset: "3px" }}
+                  >
+                    {tile.value}
+                  </a>
+                ) : (
+                  <span style={{ fontWeight: 600, fontSize: "0.93rem", color: "var(--text)" }}>
+                    {tile.value}
+                  </span>
+                )}
               </div>
             ))}
+            <div style={{ background: "var(--surface)", padding: "14px 18px", minHeight: "52px" }} />
           </div>
         </Surface>
       )}
